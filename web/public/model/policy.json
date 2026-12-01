@@ -1,0 +1,10 @@
+{
+  "label": "PPO (configs/ppo.yaml, seed 0)",
+  "obs_dim": 18,
+  "n_actions": 8,
+  "input": "obs",
+  "output": "logits",
+  "decision": "argmax",
+  "check_obs": 600,
+  "check_agreement": 1.0
+}
