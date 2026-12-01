@@ -89,6 +89,66 @@ Baselines run cleanly across all five profiles. The rule-based heuristic consist
 
 DQN and PPO training scripts are fully implemented and tested for correctness via smoke tests; trained model artifacts are generated locally when the user has PyTorch installed (see `docs/technical-challenges.md` for the sandbox limitation that prevented PyTorch installation during the initial build).
 
+## Web demo (in-browser)
+
+> **Simulation only — not medical advice.** The web app runs the same toy simulator as the Python package. Nothing it shows is a recommendation for a real person, and the disclaimer stays pinned at the top of every page.
+
+`web/` is a static, client-side app: pick a simulated profile (goal, age, sex, height, weight, baseline steps and sleep, seed), run a 60-day episode, and compare the PPO agent with the rule-based baseline from `agents/baselines.py` on the same random draws. It shows the daily action each policy chose, every safety-layer intervention, and charts of weight, sleep, steps and adherence.
+
+```mermaid
+flowchart LR
+    subgraph Python["Python (offline, this repo)"]
+        T["scripts/train_ppo.py<br/>configs/ppo.yaml"] --> Z["ppo_model.zip"]
+        Z --> X["scripts/export_onnx.py<br/>actor net → logits"]
+        E["envs / simulation / safety / rewards"] --> F["scripts/export_parity_fixtures.py"]
+    end
+    subgraph Browser["Browser (web/, static files)"]
+        UI["Profile form"] --> ENV["TypeScript env port<br/>+ NumPy PCG64 RNG port"]
+        ENV -- "18-dim obs" --> ORT["onnxruntime-web<br/>policy.onnx"]
+        ORT -- "argmax action" --> SAFE["Safety layer"]
+        SAFE -- "clipped deltas" --> ENV
+        ENV --> RB["Rule-based baseline<br/>(same seed)"]
+        ENV --> CH["Charts, timeline,<br/>day-by-day table"]
+    end
+    X -- "policy.onnx" --> ORT
+    F -- "parity.json" --> PT["vitest parity test"]
+    PT -. "checks" .-> ENV
+```
+
+**How faithful is the port?** `web/src/sim/rng.ts` re-implements NumPy's `default_rng` (SeedSequence → PCG64 → ziggurat normal and Lemire bounded integers), so a seed in the browser produces the same random stream as in Python. `web/tests/parity.test.ts` replays 30 Python rollouts (5 personas × 3 seeds × scripted and rule-based actions) and checks every sampled profile, action, safety intervention, observation (float32) and reward component. Rewards match to within 1e-9; the only drift is a last-bit difference because NumPy's arm64 build fuses `loc + scale * z` into one FMA.
+
+**Which agent ships?** PPO with `configs/ppo.yaml` (seed 0), retrained with the repo's own script. Re-evaluated with `scripts/evaluate.py` (20 episodes per persona, `results/metrics/evaluation_web_retrain.csv`): PPO 203.6 mean reward, DQN 197.0, high-entropy PPO 194.4, random 178.0. The rule-based baseline still scores highest (207.1), and the app says so. The ONNX export is checked against SB3's `predict(deterministic=True)` on 600 real observations (100% agreement). The policy was trained on the general-wellness persona only, so other goals and custom profiles are out of distribution.
+
+### Run it locally
+
+```bash
+# 1. Retrain and export the policy (already committed as web/public/model/policy.onnx)
+pip install -e ".[dev]" onnx onnxruntime onnxscript
+python scripts/train_ppo.py --config configs/ppo.yaml --seed 0
+python scripts/export_onnx.py
+
+# 2. Regenerate the Python parity fixtures (after any env change)
+python scripts/export_parity_fixtures.py
+
+# 3. Test, develop, build
+cd web
+npm ci
+npm test          # JS vs Python parity test
+npm run dev       # http://localhost:5173
+npm run build     # static site in web/dist
+```
+
+### Deploy (free static hosting)
+
+- **Vercel:** import the repo, set the root directory to `web`; Vite is auto-detected (build `npm run build`, output `dist`).
+- **GitHub Pages:** enable *Settings → Pages → Source: GitHub Actions*, then run the `web` workflow manually with `deploy: true`. The build uses `BASE_PATH=/<repo>/` so assets resolve under the project path.
+
+The page is fully static: no server, no tracking, and no data leaves the browser. The ONNX Runtime WebAssembly file is about 12 MB (about 3 MB compressed) and is fetched once on load.
+
+**Embedding:** the app accepts `?goal=<persona>&seed=<n>&autorun=1&embed=1`. `embed=1` hides the header and the "How it works" block but keeps the disclaimer, which suits an `<iframe>` on a portfolio page.
+
+![Web demo: gradual-management persona, PPO vs rule-based](docs/web/desktop-gradual-management.png)
+
 ## Documentation
 
 - [`docs/decisions.md`](docs/decisions.md) — what was implemented, what was rejected, and why.

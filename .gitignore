@@ -33,3 +33,7 @@ optuna_*.db
 *.synctex.gz
 *.fls
 *.fdb_latexmk
+
+# Web app
+web/node_modules/
+web/dist/
