@@ -1,0 +1,22 @@
+{
+  "name": "healthy-lifestyle-rl-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Client-side demo of the healthy-lifestyle-rl PPO agent (simulation only, not medical advice).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "gen:ziggurat": "node scripts/gen_ziggurat.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "onnxruntime-web": "^1.23.2"
+  }
+}
