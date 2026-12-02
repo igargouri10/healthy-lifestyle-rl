@@ -5,6 +5,8 @@
  * through a drei <View> into the shared canvas.
  */
 import { PerspectiveCamera, View } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import type { PerspectiveCamera as ThreePerspectiveCamera } from "three";
 import { useRef, type ReactNode } from "react";
 import type { UserProfile } from "../sim/profiles";
 import { useObjectColors, type ObjectColors } from "./colors";
@@ -82,12 +84,32 @@ const OBJECTS: Record<AttributeKind, (p: LiveProps) => ReactNode> = {
   seed: SeedObject,
 };
 
+/** Scene box every object is built to fit, in scene units. */
+const FIT_W = 2.9;
+const FIT_H = 2.52;
+
+/**
+ * Pulls the camera back when a view is narrow (two cards per row on phones)
+ * so the whole object stays in frame and shrinks instead of being cropped.
+ * The View sets camera.aspect to its box each frame; this reads it.
+ */
+function FitCamera() {
+  useFrame(({ camera }) => {
+    const cam = camera as ThreePerspectiveCamera;
+    const k = 2 * Math.tan((cam.fov * Math.PI) / 360);
+    const z = Math.max(FIT_H / k, FIT_W / (k * cam.aspect));
+    if (Math.abs(cam.position.z - z) > 1e-3) cam.position.z = z;
+  });
+  return null;
+}
+
 export function AttributeView({ kind, profile, seed }: { kind: AttributeKind; profile: UserProfile; seed: number }) {
   const colors = useObjectColors();
   const Live = OBJECTS[kind];
   return (
     <View style={{ width: "100%", height: "100%" }} data-three-view="">
       <PerspectiveCamera makeDefault position={[0, 0, 4]} fov={35} />
+      <FitCamera />
       <ambientLight intensity={1.4} />
       <directionalLight position={[2, 4, 5]} intensity={2.2} />
       <Live profile={profile} seed={seed} colors={colors} />

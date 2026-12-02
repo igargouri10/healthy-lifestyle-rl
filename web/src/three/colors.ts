@@ -23,6 +23,8 @@ export interface ObjectColors {
   green: string;
   /** Mockup accent d (ruler). */
   yellow: string;
+  /** Scale needle (mockup's red needle). */
+  red: string;
   /** Clipboard board. */
   brown: string;
   /** Night sky, top and bottom of the gradient. */
@@ -54,6 +56,7 @@ export function objectColorsFrom(tokens: Record<string, string>): ObjectColors {
     orange: tokens["--color-data-categorical-orange"],
     green: tokens["--color-data-categorical-green"],
     yellow: tokens["--color-data-yellow-3"],
+    red: tokens["--color-data-categorical-red"],
     brown: tokens["--color-data-categorical-brown"],
     nightTop: tokens["--color-data-blue-5"],
     nightBottom: tokens["--color-data-blue-4"],

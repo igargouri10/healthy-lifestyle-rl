@@ -92,7 +92,8 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
   const fmtSleep = (v: number) => `${v.toFixed(1)} h`;
 
   return (
-    <Grid columns={{ minWidth: 220, max: 4 }} gap={3}>
+    // minWidth 140 gives 2 columns at 375 px (327 px of content), 4 on desktop.
+    <Grid columns={{ minWidth: 140, max: 4 }} gap={3}>
       <AttributeCard
         icon={Calendar}
         label="Age"
