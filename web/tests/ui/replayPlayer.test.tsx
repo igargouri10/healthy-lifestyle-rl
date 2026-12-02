@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { forwardRef, useImperativeHandle } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DayRecord, EpisodeResult } from "../../src/rollout";
+import { buildTimeline, dayToFrame, PAGE_TIMING } from "../../src/replay/timeline";
+import type { RunResult } from "../../src/state/useRun";
+
+// A stand-in for Remotion's Player: records seeks and lets the test emit
+// frame updates. It renders nothing, so no ThreeCanvas runs in jsdom.
+const fake = vi.hoisted(() => ({
+  seekTo: vi.fn(),
+  play: vi.fn(),
+  listeners: {} as Record<string, ((e: { detail: unknown }) => void)[]>,
+}));
+
+vi.mock("@remotion/player", () => ({
+  Player: forwardRef(function FakePlayer(_props: unknown, ref) {
+    useImperativeHandle(ref, () => ({
+      seekTo: fake.seekTo,
+      play: fake.play,
+      pause: vi.fn(),
+      isPlaying: () => false,
+      getCurrentFrame: () => 0,
+      addEventListener: (name: string, cb: (e: { detail: unknown }) => void) => {
+        (fake.listeners[name] ??= []).push(cb);
+      },
+      removeEventListener: (name: string, cb: (e: { detail: unknown }) => void) => {
+        fake.listeners[name] = (fake.listeners[name] ?? []).filter((x) => x !== cb);
+      },
+    }));
+    return null;
+  }),
+}));
+
+// The scene itself pulls in @remotion/three and three.js; the wiring test does not need it.
+vi.mock("../../src/replay/ReplayScene", () => ({
+  COMPOSITION_WIDTH: 1280,
+  COMPOSITION_HEIGHT: 720,
+  POLICY_LABEL: { ppo: "PPO agent", rule: "Rule-based" },
+  ReplayScene: () => null,
+}));
+
+import ReplayPlayer from "../../src/replay/ReplayPlayer";
+
+function rec(i: number, over: Partial<DayRecord> = {}): DayRecord {
+  return {
+    day: i + 1, action: 1, actionMeaning: "decrease calorie target slightly", intervention: false, unsafe: false,
+    clipped: [], reward: 0, weightKg: 80, sleepH: 7, steps: 8000, adherence: 0.6, recovery: 0.6, calorieTarget: 2000, ...over,
+  };
+}
+function episode(policy: string, clips: number[]): EpisodeResult {
+  const days = Array.from({ length: 60 }, (_, i) =>
+    rec(i, clips.includes(i) ? { intervention: true, clipped: ["calorie_floor"] } : {}),
+  );
+  return { policy, days, totalReward: 0, interventions: clips.length, startWeightKg: 80 };
+}
+
+const result = (runId: number): RunResult => ({ runId, ppo: episode("ppo", [2, 5, 8]), rule: episode("rule_based", []) });
+const ppoTl = buildTimeline(result(1).ppo.days, PAGE_TIMING);
+const ruleTl = buildTimeline(result(1).rule.days, PAGE_TIMING);
+
+const emitFrame = (frame: number) =>
+  act(() => {
+    for (const cb of fake.listeners.frameupdate ?? []) cb({ detail: { frame } });
+  });
+
+beforeEach(() => {
+  fake.seekTo.mockClear();
+  fake.play.mockClear();
+  fake.listeners = {};
+});
+afterEach(cleanup);
+
+describe("ReplayPlayer wiring", () => {
+  it("starts a new result at frame 0 and plays it", () => {
+    render(<ReplayPlayer result={result(1)} />);
+    expect(fake.seekTo).toHaveBeenLastCalledWith(0);
+    expect(fake.play).toHaveBeenCalled();
+  });
+
+  it("the scrubber follows the player's frame", () => {
+    render(<ReplayPlayer result={result(1)} />);
+    emitFrame(dayToFrame(ppoTl, 10) + 1);
+    expect(screen.getByRole("slider", { name: "Replay day" })).toHaveAttribute("aria-valuenow", "11");
+  });
+
+  it("switching to Rule-based keeps the day", () => {
+    render(<ReplayPlayer result={result(1)} />);
+    emitFrame(dayToFrame(ppoTl, 10));
+    fake.seekTo.mockClear();
+    fireEvent.click(screen.getByRole("radio", { name: "Rule-based" }));
+    // Day 10 is frame 130 on the PPO timeline (three clip holds) but 40 on the rule one.
+    expect(dayToFrame(ppoTl, 10)).not.toBe(dayToFrame(ruleTl, 10));
+    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ruleTl, 10));
+    expect(screen.getByRole("slider", { name: "Replay day" })).toHaveAttribute("aria-valuenow", "11");
+  });
+
+  it("arrow keys and Home/End seek by day", () => {
+    render(<ReplayPlayer result={result(1)} />);
+    const slider = screen.getByRole("slider", { name: "Replay day" });
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ppoTl, 59));
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ppoTl, 58));
+    fireEvent.keyDown(slider, { key: "Home" });
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ppoTl, 1));
+    expect(slider).toHaveAttribute("aria-valuenow", "2");
+  });
+
+  it("a new run resets to frame 0", () => {
+    const { rerender } = render(<ReplayPlayer result={result(1)} />);
+    emitFrame(dayToFrame(ppoTl, 20));
+    fake.seekTo.mockClear();
+    rerender(<ReplayPlayer result={result(2)} />);
+    expect(fake.seekTo).toHaveBeenLastCalledWith(0);
+    expect(screen.getByRole("slider", { name: "Replay day" })).toHaveAttribute("aria-valuenow", "1");
+  });
+});
