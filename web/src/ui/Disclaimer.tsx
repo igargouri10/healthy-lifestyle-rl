@@ -1,17 +1,24 @@
-import { Card } from "@astryxdesign/core/Card";
+import { Banner } from "@astryxdesign/core/Banner";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VStack } from "@astryxdesign/core/Layout";
-import { Text } from "@astryxdesign/core/Text";
+
+const LONG_TEXT =
+  "Simulated personas and a toy transition model built for a reinforcement-learning class project. Nothing here is a recommendation for a real person.";
 
 export function Disclaimer() {
+  // Phones keep the sticky bar to the one bold line.
+  const isNarrow = useMediaQuery("(max-width: 640px)");
   return (
+    // Layout grows with the page here (no fixed-height root), so its header
+    // scrolls away unless pinned. Astryx has no z-index token; 10 keeps the
+    // banner above the shared 3D canvas (z-index 1).
     <VStack role="note" style={{ position: "sticky", top: 0, zIndex: 10 }}>
-      <Card variant="muted" padding={3}>
-        <Text weight="bold">Simulation only — not medical advice.</Text>{" "}
-        <Text color="secondary">
-          Simulated personas and a toy transition model built for a reinforcement-learning class project. Nothing here
-          is a recommendation for a real person.
-        </Text>
-      </Card>
+      <Banner
+        status="warning"
+        container="section"
+        title="Simulation only — not medical advice."
+        description={isNarrow ? undefined : LONG_TEXT}
+      />
     </VStack>
   );
 }

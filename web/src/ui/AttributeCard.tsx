@@ -26,7 +26,7 @@ export function AttributeCard({ icon, label, valueText, control, object }: Attri
   return (
     <Card padding={3}>
       <VStack gap={2} role="group" aria-label={label}>
-        <HStack gap={2} align="center" justify="between">
+        <HStack gap={1} align="center" justify="between" wrap="wrap">
           <HStack gap={1.5} align="center">
             <Icon icon={icon} size="sm" color="secondary" />
             <Text type="label" weight="bold" color="secondary">
