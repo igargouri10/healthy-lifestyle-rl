@@ -6,10 +6,14 @@
  *
  * This is a video frame, not page layout: sizes are composition units of the
  * 1280 x 720 canvas (the player scales the whole frame), and colours come from
- * the Astryx theme tokens. On phones (viewport <= 860 wide, as in the mockup)
- * the gauges stack under the stage instead of sitting beside it.
+ * the Astryx theme tokens. A frame depends only on its props and the frame
+ * number, never on the viewport, so renders are deterministic.
+ *
+ * layout "full" (the default, and the video's) puts the stage, caption and
+ * gauges in the frame side by side. layout "stage" fills the frame with the
+ * stage alone (a small day counter in a corner) so it stays legible on a
+ * phone; the page then shows CaptionText and GaugeGrid below the player.
  */
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { ThreeCanvas } from "@remotion/three";
 import { ClipboardList, Cpu, ShieldAlert, User, type LucideIcon } from "lucide-react";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
@@ -20,11 +24,13 @@ import { Clipboard } from "../three/objects/Clipboard";
 import { Person } from "../three/objects/Person";
 import { Shield } from "../three/objects/Shield";
 import { useObjectColors } from "../three/colors";
-import { gaugeRing, heartScale, moonHeight, needleAngle } from "../three/poses";
 import { hasWebGL } from "../three/webgl";
-import { captionFor } from "./captions";
+import { CaptionText, Flow, GaugeGrid, RESET, type GaugeSizing, type GaugeValues } from "./ScenePanels";
 import type { Policy } from "./state";
 import { buildTimeline, frameToDay, PAGE_TIMING, type TimelineOptions } from "./timeline";
+
+// The frame's caption and gauges, also drawn by the page under a stage-only player.
+export { CaptionText, GaugeGrid, gaugeValuesOf, type GaugeSizing, type GaugeValues } from "./ScenePanels";
 
 export const COMPOSITION_WIDTH = 1280;
 export const COMPOSITION_HEIGHT = 720;
@@ -34,7 +40,10 @@ export type ReplaySceneProps = {
   episodes: { ppo: EpisodeResult; rule: EpisodeResult };
   policy: Policy;
   timing?: TimelineOptions;
+  layout?: ReplayLayout;
 };
+
+export type ReplayLayout = "full" | "stage";
 
 export const POLICY_LABEL: Record<Policy, string> = { ppo: "PPO agent", rule: "Rule-based" };
 
@@ -64,7 +73,7 @@ interface FrameState {
   dayIndex: number;
   day: DayRecord;
   /** Values eased from the previous day over the day's first frames. */
-  gauge: { adherence: number; recovery: number; weightKg: number; sleepH: number };
+  gauge: GaugeValues;
   /** 0 to 1 through this day's span (including a clip hold). */
   progress: number;
   /** 0 to 1 through the day's base frames (without the hold). */
@@ -121,16 +130,9 @@ function tokenPose(day: DayRecord, p: number): { x: number; drop: number; tilt: 
   return { x: SHIELD_X - 0.1 - 0.03 * u, drop: 0.35 * u * u, tilt: -12 - 18 * u, opacity: clamp01(1 - u * 1.4) };
 }
 
-const RESET: CSSProperties = { top: "auto", left: "auto", right: "auto", bottom: "auto", width: "auto", height: "auto" };
-
 /** Absolutely placed box inside the frame, in composition units. */
 function Place({ style, children }: { style: CSSProperties; children?: ReactNode }) {
   return <AbsoluteFill style={{ ...RESET, ...style }}>{children}</AbsoluteFill>;
-}
-
-/** Box in normal flow (a flex column unless the style says otherwise). */
-function Flow({ style, children }: { style?: CSSProperties; children?: ReactNode }) {
-  return <AbsoluteFill style={{ ...RESET, position: "relative", ...style }}>{children}</AbsoluteFill>;
 }
 
 interface Box {
@@ -140,51 +142,35 @@ interface Box {
   height: number;
 }
 
-interface SceneLayout {
-  stageCard: Box;
-  gaugeCard: Box;
-  header: number;
-  /** Height of the caption band under the 3D stage. */
-  captionBand: number;
-  gaugePad: number;
-  hasGaugeTitle: boolean;
-  gaugeColumns: 2 | 4;
-  gaugeArt: number;
-  font: { header: number; day: number; caption: number; token: number; gaugeLabel: number; gaugeValue: number };
-}
-
 const PAD = 32;
 const GAP = 24;
 const INNER_H = COMPOSITION_HEIGHT - 2 * PAD;
 const INNER_W = COMPOSITION_WIDTH - 2 * PAD;
+const STAGE_W = 780;
 
-const SIDE_STAGE_W = 780;
-const SIDE_BY_SIDE: SceneLayout = {
-  stageCard: { left: PAD, top: PAD, width: SIDE_STAGE_W, height: INNER_H },
-  gaugeCard: { left: PAD + SIDE_STAGE_W + GAP, top: PAD, width: INNER_W - SIDE_STAGE_W - GAP, height: INNER_H },
+/** layout "full": stage card left, gauge card right. */
+const FULL = {
+  stageCard: { left: PAD, top: PAD, width: STAGE_W, height: INNER_H },
+  gaugeCard: { left: PAD + STAGE_W + GAP, top: PAD, width: INNER_W - STAGE_W - GAP, height: INNER_H },
   header: 72,
   captionBand: 120,
   gaugePad: 24,
-  hasGaugeTitle: true,
-  gaugeColumns: 2,
-  gaugeArt: 110,
-  font: { header: 26, day: 40, caption: 26, token: 22, gaugeLabel: 22, gaugeValue: 32 },
+  font: { header: 26, day: 40, caption: 26, token: 22 },
 };
 
-// Phones scale the frame to about a quarter, so type is much larger here and
-// the gauges sit in one row under the stage.
-const STACKED_GAUGE_H = 216;
-const STACKED: SceneLayout = {
-  stageCard: { left: PAD, top: PAD, width: INNER_W, height: INNER_H - STACKED_GAUGE_H - GAP },
-  gaugeCard: { left: PAD, top: PAD + INNER_H - STACKED_GAUGE_H, width: INNER_W, height: STACKED_GAUGE_H },
-  header: 70,
-  captionBand: 150,
-  gaugePad: 16,
-  hasGaugeTitle: false,
-  gaugeColumns: 4,
-  gaugeArt: 64,
-  font: { header: 40, day: 50, caption: 38, token: 34, gaugeLabel: 40, gaugeValue: 48 },
+const FULL_GAUGES: GaugeSizing = {
+  columns: 2,
+  art: 110,
+  label: 22,
+  value: 32,
+  gap: 16,
+  cellPadding: 8,
+  border: "2px solid var(--color-border)",
+  radius: 18,
 };
+
+/** layout "stage": the stage fills the frame; type is large because phones scale it to about a quarter. */
+const STAGE_ONLY = { header: 96, font: { day: 52, token: 46 } };
 
 const CARD: CSSProperties = {
   background: "var(--color-background-surface)",
@@ -193,41 +179,87 @@ const CARD: CSSProperties = {
   overflow: "hidden",
 };
 
-export function ReplayScene({ episodes, policy, timing = PAGE_TIMING }: ReplaySceneProps) {
+export function ReplayScene({ episodes, policy, timing = PAGE_TIMING, layout = "full" }: ReplaySceneProps) {
   const days = episodes[policy].days;
   const f = useFrameState(days, timing);
-  const isStacked = useMediaQuery("(max-width: 860px)");
-  const layout = isStacked ? STACKED : SIDE_BY_SIDE;
-  const { stageCard, gaugeCard, font } = layout;
+  const AgentIcon = policy === "ppo" ? Cpu : ClipboardList;
+  const dayText = `Day ${f.dayIndex + 1} / ${days.length}`;
+  const frameStyle: CSSProperties = {
+    background: "var(--color-background-body)",
+    fontFamily: "var(--font-family-body)",
+    color: "var(--color-text-primary)",
+  };
+
+  if (layout === "stage") {
+    const stage: Box = { left: 0, top: 0, width: COMPOSITION_WIDTH, height: COMPOSITION_HEIGHT };
+    const { header, font } = STAGE_ONLY;
+    return (
+      <AbsoluteFill style={frameStyle}>
+        <Place style={{ ...stage, background: "var(--color-background-muted)" }}>
+          {hasWebGL() ? <Stage3D policy={policy} f={f} box={stage} /> : <Stage2D policy={policy} f={f} box={stage} />}
+          <Token f={f} box={stage} size={font.token} />
+        </Place>
+        <Place
+          style={{
+            left: 24,
+            top: 24,
+            height: header,
+            padding: "0 28px",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 16,
+            borderRadius: header,
+            background: "var(--color-background-surface)",
+            fontSize: font.day,
+            fontWeight: 800,
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          <AgentIcon size={font.day} color="var(--color-icon-secondary)" aria-hidden />
+          {dayText}
+        </Place>
+      </AbsoluteFill>
+    );
+  }
+
+  const { stageCard, gaugeCard, font } = FULL;
   const stage: Box = {
     left: 0,
-    top: layout.header,
+    top: FULL.header,
     width: stageCard.width,
-    height: stageCard.height - layout.header - layout.captionBand,
+    height: stageCard.height - FULL.header - FULL.captionBand,
   };
-  const AgentIcon = policy === "ppo" ? Cpu : ClipboardList;
-
   return (
-    <AbsoluteFill style={{ background: "var(--color-background-body)", fontFamily: "var(--font-family-body)", color: "var(--color-text-primary)" }}>
+    <AbsoluteFill style={frameStyle}>
       <Place style={{ ...stageCard, ...CARD }}>
-        <Place style={{ left: 28, top: 0, width: stageCard.width - 56, height: layout.header, flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <Place style={{ left: 28, top: 0, width: stageCard.width - 56, height: FULL.header, flexDirection: "row", alignItems: "center", gap: 14 }}>
           <AgentIcon size={font.header * 1.2} color="var(--color-icon-secondary)" aria-hidden />
           <Flow style={{ fontSize: font.header, fontWeight: 700, color: "var(--color-text-secondary)" }}>{POLICY_LABEL[policy]}</Flow>
-          <Flow style={{ marginLeft: "auto", fontSize: font.day, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
-            {`Day ${f.dayIndex + 1} / ${days.length}`}
-          </Flow>
+          <Flow style={{ marginLeft: "auto", fontSize: font.day, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{dayText}</Flow>
         </Place>
         <Place style={{ ...stage, background: "var(--color-background-muted)" }}>
           {hasWebGL() ? <Stage3D policy={policy} f={f} box={stage} /> : <Stage2D policy={policy} f={f} box={stage} />}
           <Token f={f} box={stage} size={font.token} />
         </Place>
-        <Caption day={f.day} size={font.caption} box={{ left: 0, top: stage.top + stage.height, width: stageCard.width, height: layout.captionBand }} />
+        <Place
+          style={{
+            left: 0,
+            top: stage.top + stage.height,
+            width: stageCard.width,
+            height: FULL.captionBand,
+            display: "block",
+            padding: `${font.caption * 0.5}px ${font.caption * 0.8}px`,
+            borderTop: "2px solid var(--color-border)",
+            fontSize: font.caption,
+            lineHeight: 1.3,
+          }}
+        >
+          <CaptionText day={f.day} />
+        </Place>
       </Place>
-      <Place style={{ ...gaugeCard, ...CARD, padding: layout.gaugePad, gap: 16 }}>
-        {layout.hasGaugeTitle ? (
-          <Flow style={{ fontSize: font.header, fontWeight: 700, color: "var(--color-text-secondary)" }}>Today's state</Flow>
-        ) : null}
-        <Gauges f={f} layout={layout} />
+      <Place style={{ ...gaugeCard, ...CARD, padding: FULL.gaugePad, gap: 16 }}>
+        <Flow style={{ fontSize: font.header, fontWeight: 700, color: "var(--color-text-secondary)" }}>Today's state</Flow>
+        <GaugeGrid values={f.gauge} sizing={FULL_GAUGES} />
       </Place>
     </AbsoluteFill>
   );
@@ -324,127 +356,3 @@ function Token({ f, box, size }: { f: FrameState; box: Box; size: number }) {
   );
 }
 
-function Caption({ day, size, box }: { day: DayRecord; size: number; box: Box }) {
-  const text = captionFor(day);
-  const cut = text.indexOf(":");
-  const lead = cut > 0 ? text.slice(0, cut + 1) : "";
-  const rest = cut > 0 ? text.slice(cut + 1) : text;
-  return (
-    <Place
-      style={{
-        ...box,
-        display: "block",
-        padding: `${size * 0.5}px ${size * 0.8}px`,
-        borderTop: "2px solid var(--color-border)",
-        fontSize: size,
-        lineHeight: 1.3,
-      }}
-    >
-      {lead ? (
-        <b style={{ color: day.intervention ? "var(--color-text-error)" : "var(--color-text-accent)" }}>{lead}</b>
-      ) : null}
-      {rest}
-    </Place>
-  );
-}
-
-const fmt2 = (v: number) => v.toFixed(2);
-
-function Gauges({ f, layout }: { f: FrameState; layout: SceneLayout }) {
-  const colors = useObjectColors();
-  const { gauge } = f;
-  const cols = layout.gaugeColumns;
-  const rows = 4 / cols;
-  const inner = { w: layout.gaugeCard.width - 2 * layout.gaugePad - 4, h: layout.gaugeCard.height - 2 * layout.gaugePad - 4 };
-  const title = layout.hasGaugeTitle ? layout.font.header * 1.25 + 16 : 0;
-  const cellW = (inner.w - 16 * (cols - 1)) / cols;
-  const cellH = (inner.h - title - 16 * (rows - 1)) / rows;
-  const art = layout.gaugeArt;
-  const ring = gaugeRing(gauge.adherence);
-  const circ = 2 * Math.PI * 38;
-  const needleDeg = (needleAngle(gauge.weightKg) * 180) / Math.PI;
-  const moonY = 78 - 56 * moonHeight(gauge.sleepH);
-
-  const cell = (label: string, value: string, svg: ReactNode) => (
-    <Flow
-      style={{
-        width: cellW,
-        height: cellH,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 4,
-        border: "2px solid var(--color-border)",
-        borderRadius: 18,
-      }}
-    >
-      <svg width={art} height={art} viewBox="0 0 100 100" aria-hidden>
-        {svg}
-      </svg>
-      <Flow style={{ fontSize: layout.font.gaugeLabel, lineHeight: 1.2, color: "var(--color-text-secondary)" }}>{label}</Flow>
-      <Flow style={{ fontSize: layout.font.gaugeValue, lineHeight: 1.2, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
-        {value}
-      </Flow>
-    </Flow>
-  );
-
-  return (
-    <Flow style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
-      {cell(
-        "Adherence",
-        fmt2(gauge.adherence),
-        <>
-          <circle cx="50" cy="50" r="38" fill="none" stroke={colors.muted} strokeWidth="14" />
-          <circle
-            cx="50"
-            cy="50"
-            r="38"
-            fill="none"
-            stroke={colors.green}
-            strokeWidth="14"
-            strokeDasharray={`${ring * circ} ${circ}`}
-            transform="rotate(-90 50 50)"
-          />
-          <path d="M37 51l9 9 17-19" fill="none" stroke={colors.green} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-        </>,
-      )}
-      {cell(
-        "Recovery",
-        fmt2(gauge.recovery),
-        <g transform={`translate(50 52) scale(${heartScale(gauge.recovery) / 1.2}) translate(-50 -52)`}>
-          <path
-            d="M50 88 C20 66 6 50 6 32 C6 18 17 8 30 8 C39 8 46 13 50 21 C54 13 61 8 70 8 C83 8 94 18 94 32 C94 50 80 66 50 88Z"
-            fill={colors.red}
-          />
-        </g>,
-      )}
-      {cell(
-        "Weight",
-        `${fmt2(gauge.weightKg)} kg`,
-        <>
-          <rect x="6" y="24" width="88" height="66" rx="14" fill={colors.surface} stroke={colors.line} strokeWidth="3" />
-          <path d="M22 70 A28 28 0 0 1 78 70" fill="none" stroke={colors.line} strokeWidth="4" />
-          <line
-            x1="50"
-            y1="70"
-            x2="50"
-            y2="40"
-            stroke={colors.orange}
-            strokeWidth="5"
-            strokeLinecap="round"
-            transform={`rotate(${needleDeg} 50 70)`}
-          />
-          <circle cx="50" cy="70" r="5" fill={colors.ink} />
-        </>,
-      )}
-      {cell(
-        "Sleep",
-        `${gauge.sleepH.toFixed(1)} h`,
-        <>
-          <rect x="4" y="4" width="92" height="92" rx="16" fill={colors.nightTop} />
-          <circle cx="50" cy={moonY} r="15" fill={colors.moon} />
-          <path d="M4 82 Q50 62 96 82 L96 84 Q96 96 84 96 L16 96 Q4 96 4 84Z" fill={colors.dark} />
-        </>,
-      )}
-    </Flow>
-  );
-}

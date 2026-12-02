@@ -9,20 +9,39 @@
  * - The scrubber follows the player's frame and seeks with dayToFrame.
  * - Switching policy keeps the current day: it seeks to the same day on the
  *   other policy's timeline (their clip holds differ, so frames differ).
+ * - Playback stops on day 60 (it does not jump back to day 1); Play there
+ *   starts over.
+ * - On phones (<= 640 px) the frame shows the stage alone and the caption and
+ *   gauges render below it as page components, for the current day.
  */
 import { Button } from "@astryxdesign/core/Button";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Text } from "@astryxdesign/core/Text";
 import { Player, type CallbackListener, type PlayerRef } from "@remotion/player";
 import { Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { RunResult } from "../state/useRun";
 import { useReducedMotion } from "../three/useSmoothed";
 import { COMPOSITION_HEIGHT, COMPOSITION_WIDTH, POLICY_LABEL, ReplayScene, type ReplaySceneProps } from "./ReplayScene";
+import { CaptionText, GaugeGrid, gaugeValuesOf, type GaugeSizing } from "./ScenePanels";
 import { Scrubber, ScrubberLegend } from "./Scrubber";
 import { replayReducer, type Policy } from "./state";
 import { buildTimeline, dayToFrame, FPS, frameToDay, PAGE_TIMING } from "./timeline";
+
+/** The gauges as page components: Astryx tokens instead of composition units. */
+const PAGE_GAUGES: GaugeSizing = {
+  columns: 2,
+  art: "var(--spacing-12)",
+  label: "var(--font-size-sm)",
+  value: "var(--font-size-lg)",
+  gap: "var(--spacing-2)",
+  cellPadding: "var(--spacing-2)",
+  border: "var(--border-width) solid var(--color-border)",
+  radius: "var(--radius-element)",
+};
 
 export interface ReplayPlayerProps {
   result: RunResult;
@@ -33,6 +52,8 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
   const playerRef = useRef<PlayerRef>(null);
   const [state, dispatch] = useReducer(replayReducer, { policy: "ppo", day: 0 });
   const [isPlaying, setPlaying] = useState(false);
+  const isPhone = useMediaQuery("(max-width: 640px)");
+  const layout = isPhone ? "stage" : "full";
 
   const timelines = useMemo(
     () => ({
@@ -44,18 +65,23 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
   const timeline = timelines[state.policy];
   const timelineRef = useRef(timeline);
   timelineRef.current = timeline;
+  const dayRef = useRef(state.day);
+  dayRef.current = state.day;
 
   const inputProps = useMemo<ReplaySceneProps>(
-    () => ({ episodes: { ppo: result.ppo, rule: result.rule }, policy: state.policy }),
-    [result, state.policy],
+    () => ({ episodes: { ppo: result.ppo, rule: result.rule }, policy: state.policy, layout }),
+    [result, state.policy, layout],
   );
 
   // Follow the player: frame -> day for the scrubber; play state for the button.
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
-    const onFrame: CallbackListener<"frameupdate"> = (e) =>
-      dispatch({ type: "seek", day: frameToDay(timelineRef.current, e.detail.frame) });
+    // Re-render the page only when the day changes, not on every frame.
+    const onFrame: CallbackListener<"frameupdate"> = (e) => {
+      const day = frameToDay(timelineRef.current, e.detail.frame);
+      if (day !== dayRef.current) dispatch({ type: "seek", day });
+    };
     const onPlay = () => setPlaying(true);
     const onStop = () => setPlaying(false);
     player.addEventListener("frameupdate", onFrame);
@@ -105,6 +131,9 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
     [],
   );
 
+  const days = result[state.policy].days;
+  const today = days[state.day];
+
   const togglePlay = () => {
     const player = playerRef.current;
     if (!player) return;
@@ -112,8 +141,11 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
       player.pause();
       return;
     }
-    // At the end, Play starts over.
-    if (player.getCurrentFrame() >= timeline.durationInFrames - 1) player.seekTo(0);
+    // Stopped on the last day: Play starts over from day 1.
+    if (player.getCurrentFrame() >= timelineRef.current.durationInFrames - 1) {
+      player.seekTo(0);
+      dispatch({ type: "seek", day: 0 });
+    }
     player.play();
   };
 
@@ -135,6 +167,7 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
         compositionWidth={COMPOSITION_WIDTH}
         compositionHeight={COMPOSITION_HEIGHT}
         clickToPlay={false}
+        moveToBeginningWhenEnded={false}
         style={{ width: "100%", borderRadius: "var(--radius-container)", overflow: "hidden" }}
       />
       <HStack gap={2} align="center">
@@ -145,8 +178,21 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
           variant="primary"
           onClick={togglePlay}
         />
-        <Scrubber days={result[state.policy].days} current={state.day} onSeek={seekDay} />
+        <Scrubber days={days} current={state.day} onSeek={seekDay} />
       </HStack>
+      {layout === "stage" ? (
+        <VStack gap={3}>
+          <Text as="p" display="block">
+            <CaptionText day={today} />
+          </Text>
+          <VStack gap={2} role="group" aria-label="Today's state">
+            <Text type="label" weight="bold" color="secondary">
+              Today's state
+            </Text>
+            <GaugeGrid values={gaugeValuesOf(today)} sizing={PAGE_GAUGES} />
+          </VStack>
+        </VStack>
+      ) : null}
     </VStack>
   );
 }
