@@ -31,11 +31,14 @@
     "@astryxdesign/theme-neutral": "0.7.17",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
+    "@remotion/player": "4.0.548",
+    "@remotion/three": "4.0.548",
     "@stylexjs/stylex": "^0.19.2",
     "lucide-react": "1.85.0",
     "onnxruntime-web": "^1.23.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "remotion": "4.0.548",
     "three": "0.187.0"
   }
 }
