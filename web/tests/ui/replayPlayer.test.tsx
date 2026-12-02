@@ -11,17 +11,20 @@ import type { RunResult } from "../../src/state/useRun";
 const fake = vi.hoisted(() => ({
   seekTo: vi.fn(),
   play: vi.fn(),
+  frame: 0,
+  props: {} as Record<string, unknown>,
   listeners: {} as Record<string, ((e: { detail: unknown }) => void)[]>,
 }));
 
 vi.mock("@remotion/player", () => ({
-  Player: forwardRef(function FakePlayer(_props: unknown, ref) {
+  Player: forwardRef(function FakePlayer(props: Record<string, unknown>, ref) {
+    fake.props = props;
     useImperativeHandle(ref, () => ({
       seekTo: fake.seekTo,
       play: fake.play,
       pause: vi.fn(),
       isPlaying: () => false,
-      getCurrentFrame: () => 0,
+      getCurrentFrame: () => fake.frame,
       addEventListener: (name: string, cb: (e: { detail: unknown }) => void) => {
         (fake.listeners[name] ??= []).push(cb);
       },
@@ -60,17 +63,42 @@ const result = (runId: number): RunResult => ({ runId, ppo: episode("ppo", [2, 5
 const ppoTl = buildTimeline(result(1).ppo.days, PAGE_TIMING);
 const ruleTl = buildTimeline(result(1).rule.days, PAGE_TIMING);
 
-const emitFrame = (frame: number) =>
+const emit = (name: string, detail?: unknown) =>
   act(() => {
-    for (const cb of fake.listeners.frameupdate ?? []) cb({ detail: { frame } });
+    for (const cb of fake.listeners[name] ?? []) cb({ detail });
   });
+const emitFrame = (frame: number) => {
+  fake.frame = frame;
+  emit("frameupdate", { frame });
+};
+
+function stubViewport(maxWidth640: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: maxWidth640 && query.includes("max-width: 640px"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        onchange: null,
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList,
+  );
+}
 
 beforeEach(() => {
   fake.seekTo.mockClear();
   fake.play.mockClear();
   fake.listeners = {};
+  fake.frame = 0;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("ReplayPlayer wiring", () => {
   it("starts a new result at frame 0 and plays it", () => {
@@ -107,6 +135,42 @@ describe("ReplayPlayer wiring", () => {
     fireEvent.keyDown(slider, { key: "ArrowRight" });
     expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ppoTl, 1));
     expect(slider).toHaveAttribute("aria-valuenow", "2");
+  });
+
+  it("stops on day 60 when playback ends, and Play there starts over", () => {
+    render(<ReplayPlayer result={result(1)} />);
+    expect(fake.props.moveToBeginningWhenEnded).toBe(false);
+    emit("play");
+    expect(screen.getByRole("button", { name: "Pause replay" })).toBeInTheDocument();
+    emitFrame(ppoTl.durationInFrames - 1);
+    emit("ended");
+    expect(screen.getByRole("slider", { name: "Replay day" })).toHaveAttribute("aria-valuenow", "60");
+    const play = screen.getByRole("button", { name: "Play replay" });
+
+    fake.seekTo.mockClear();
+    fake.play.mockClear();
+    fireEvent.click(play);
+    expect(fake.seekTo).toHaveBeenLastCalledWith(0);
+    expect(fake.play).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("slider", { name: "Replay day" })).toHaveAttribute("aria-valuenow", "1");
+  });
+
+  it("on wide screens the frame holds the caption and gauges", () => {
+    stubViewport(false);
+    render(<ReplayPlayer result={result(1)} />);
+    expect((fake.props.inputProps as { layout: string }).layout).toBe("full");
+    expect(screen.queryByRole("group", { name: "Today's state" })).toBeNull();
+  });
+
+  it("on phones the frame shows the stage only; caption and gauges follow the day below it", () => {
+    stubViewport(true);
+    render(<ReplayPlayer result={result(1)} />);
+    expect((fake.props.inputProps as { layout: string }).layout).toBe("stage");
+    const gauges = screen.getByRole("group", { name: "Today's state" });
+    expect(gauges).toHaveTextContent("Adherence");
+    expect(gauges).toHaveTextContent("80.00 kg");
+    emitFrame(dayToFrame(ppoTl, 2)); // day 3 is a safety clip
+    expect(screen.getByText(/would push the calorie target below the safe floor/)).toBeInTheDocument();
   });
 
   it("a new run resets to frame 0", () => {

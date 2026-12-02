@@ -30,12 +30,12 @@ const ppo: EpisodeResult = {
 const rule: EpisodeResult = { ...ppo, policy: "rule_based", days: ppo.days.map((d) => ({ ...d, action: 0, intervention: false, clipped: [] })) };
 const tl = buildTimeline(ppo.days, PAGE_TIMING);
 
-function frame(n: number, policy: "ppo" | "rule" = "ppo") {
+function frame(n: number, policy: "ppo" | "rule" = "ppo", layout?: "full" | "stage") {
   render(
     <Theme theme={themes[defaultThemeSlug]}>
       <Thumbnail
         component={ReplayScene}
-        inputProps={{ episodes: { ppo, rule }, policy }}
+        inputProps={{ episodes: { ppo, rule }, policy, layout }}
         frameToDisplay={n}
         durationInFrames={tl.durationInFrames}
         fps={30}
@@ -59,6 +59,14 @@ describe("ReplayScene (no WebGL)", () => {
     frame(dayToFrame(tl, 9) + 10);
     expect(screen.getByText("Day 10 / 60")).toBeInTheDocument();
     expect(screen.getByText(/would push the calorie target below the safe floor/)).toBeInTheDocument();
+  });
+
+  it('layout="stage" fills the frame with the stage: day counter, no caption, no gauges', () => {
+    frame(dayToFrame(tl, 9) + 10, "ppo", "stage");
+    expect(screen.getByText("Day 10 / 60")).toBeInTheDocument();
+    expect(screen.queryByText("Today's state")).toBeNull();
+    expect(screen.queryByText("Adherence")).toBeNull();
+    expect(screen.queryByText(/would push the calorie target/)).toBeNull();
   });
 
   it("labels the rule-based policy", () => {

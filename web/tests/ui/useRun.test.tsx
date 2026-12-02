@@ -51,28 +51,54 @@ describe("useRun", () => {
 
   it("keeps only the latest run when two runs overlap", async () => {
     mock.load.mockResolvedValue(fakePolicy);
-    const { result } = renderHook(() => useRun());
+    const seen: (number | undefined)[] = [];
+    const { result } = renderHook(() => {
+      const r = useRun();
+      seen.push(r.result?.runId);
+      return r;
+    });
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     let release!: () => void;
     mock.gate = new Promise<void>((r) => (release = r));
-    const seen: number[] = [];
-    act(() => result.current.run(profileA, 1)); // held on the gate
-    act(() => result.current.run(profileB, 2)); // runs straight through
-    await waitFor(() => expect(result.current.status).toBe("done"));
-    seen.push(result.current.result!.runId);
-    expect(result.current.result!.ppo.startWeightKg).toBe(95);
+    act(() => result.current.run(profileA, 1)); // held on the gate inside day 1
+    act(() => result.current.run(profileB, 2)); // waits for the first to stop
+    expect(result.current.status).toBe("running");
 
-    // Let the first run finish: its result must be dropped.
-    await act(async () => {
-      release();
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    seen.push(result.current.result!.runId);
-    expect(result.current.status).toBe("done");
+    // The first run finishes its day 1, sees it is stale, stops; then run 2 goes.
+    await act(async () => release());
+    await waitFor(() => expect(result.current.status).toBe("done"));
+    expect(result.current.result!.runId).toBe(2);
     expect(result.current.result!.ppo.startWeightKg).toBe(95);
-    expect(seen[0]).toBe(seen[1]);
-    expect(seen[0]).toBe(2);
+    expect(seen).not.toContain(1);
+  });
+
+  it("never calls the policy for two runs at once", async () => {
+    let inFlight = 0;
+    let overlapped = false;
+    mock.load.mockResolvedValue({
+      act: async () => {
+        if (inFlight > 0) {
+          overlapped = true;
+          throw new Error("InferenceSession.run called while another run was in flight");
+        }
+        inFlight++;
+        await new Promise((r) => setTimeout(r, 0));
+        inFlight--;
+        return { action: 0, probs: [1, 0, 0, 0, 0, 0, 0, 0] };
+      },
+    });
+    const { result } = renderHook(() => useRun());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    act(() => {
+      result.current.run(profileA, 1);
+      result.current.run(profileB, 2);
+      result.current.run(profileA, 3);
+    });
+    await waitFor(() => expect(result.current.status).not.toBe("running"), { timeout: 3000 });
+    expect(overlapped).toBe(false);
+    expect(result.current.status).toBe("done");
+    expect(result.current.result!.runId).toBe(3);
   });
 
   it("reports a readable error when the model fails to load, and run is a no-op", async () => {
