@@ -40,6 +40,9 @@ describe("captionFor", () => {
   it("uses brief sentence for calorie_floor", () => {
     expect(clip(["calorie_floor"])).toBe("Safety layer clipped it: this would push the calorie target below the safe floor.");
   });
+  it("step_floor says zero, not a safe minimum", () => {
+    expect(clip(["step_floor"])).toBe("Safety layer clipped it: the step goal can't go below zero.");
+  });
   it("every id has a distinct non-generic sentence", () => {
     const generic = clip(["nope"]);
     const out = ids.map((id) => clip([id]));
