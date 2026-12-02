@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { Theme } from "@astryxdesign/core/theme";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultThemeSlug, themes } from "../../src/astryx-themes";
+import { profileFromPersona } from "../../src/state/profile";
+import { ThreeStage } from "../../src/three/ThreeStage";
+import { hasWebGL } from "../../src/three/webgl";
+import { ProfilePanel } from "../../src/ui/ProfilePanel";
+
+// jsdom has no WebGL: force the icon fallback and never touch three.js.
+vi.mock("../../src/three/webgl", () => ({ hasWebGL: vi.fn(() => false) }));
+// Light stand-ins for the lazy three.js modules, so the test would see a
+// canvas or a 3D view quickly if the fallback logic let them load.
+vi.mock("../../src/three/SharedCanvas", () => ({ default: () => <canvas /> }));
+vi.mock("../../src/three/AttributeViews", () => ({ AttributeView: () => <span data-three-view="" /> }));
+
+afterEach(cleanup);
+
+const LABELS = ["Age", "Sex", "Height", "Weight", "Goal", "Daily steps", "Sleep", "Random seed"] as const;
+
+const ICON_CLASS: Record<(typeof LABELS)[number], string> = {
+  Age: "lucide-calendar",
+  Sex: "lucide-user",
+  Height: "lucide-ruler",
+  Weight: "lucide-scale",
+  Goal: "lucide-target",
+  "Daily steps": "lucide-footprints",
+  Sleep: "lucide-moon",
+  "Random seed": "lucide-dices",
+};
+
+function setup(goal: Parameters<typeof profileFromPersona>[0] = "general_wellness") {
+  const onChange = vi.fn();
+  const onSeedChange = vi.fn();
+  render(
+    <Theme theme={themes[defaultThemeSlug]}>
+      <ThreeStage>
+        <ProfilePanel profile={profileFromPersona(goal)} seed={7} onChange={onChange} onSeedChange={onSeedChange} />
+      </ThreeStage>
+    </Theme>,
+  );
+  return { onChange, onSeedChange };
+}
+
+describe("ProfilePanel", () => {
+  it("renders the 8 attribute cards", () => {
+    setup();
+    for (const label of LABELS) {
+      expect(screen.getByRole("group", { name: label })).toBeInTheDocument();
+    }
+  });
+
+  it("lists all 5 personas in the Goal selector", () => {
+    setup();
+    const card = screen.getByRole("group", { name: "Goal" });
+    fireEvent.click(within(card).getByRole("combobox"));
+    const names = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(names).toEqual([
+      "Maintenance",
+      "General wellness",
+      "Activity consistency",
+      "Gradual weight management",
+      "Performance support",
+    ]);
+  });
+
+  it("changing the Weight slider to 90 calls onChange with initialWeightKg 90", () => {
+    // activity_consistency starts at 85 kg; PageUp moves 10 steps of 0.5 kg.
+    const { onChange } = setup("activity_consistency");
+    const card = screen.getByRole("group", { name: "Weight" });
+    fireEvent.keyDown(within(card).getByRole("slider"), { key: "PageUp" });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ initialWeightKg: 90 }));
+  });
+
+  it("'Roll a new seed' calls onSeedChange with an integer in 0-999,999", () => {
+    const { onSeedChange } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Roll a new seed" }));
+    expect(onSeedChange).toHaveBeenCalledTimes(1);
+    const seed = onSeedChange.mock.calls[0][0];
+    expect(Number.isInteger(seed)).toBe(true);
+    expect(seed).toBeGreaterThanOrEqual(0);
+    expect(seed).toBeLessThanOrEqual(999_999);
+  });
+
+  it("without WebGL each card shows its Lucide icon in place of a 3D view", async () => {
+    setup();
+    // ThreeStage checks WebGL one frame after first paint.
+    await waitFor(() => expect(hasWebGL).toHaveBeenCalled());
+    // Give the (mocked) lazy modules time to resolve and React's Suspense
+    // reveal throttle (300 ms) time to pass; nothing 3D should mount.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    for (const label of LABELS) {
+      const card = screen.getByRole("group", { name: label });
+      const fallback = within(card).getByRole("img", { name: `${label} illustration` });
+      expect(fallback.querySelector(`svg.${ICON_CLASS[label]}`)).not.toBeNull();
+    }
+    expect(document.querySelector("canvas")).toBeNull();
+    expect(document.querySelector("[data-three-view]")).toBeNull();
+  });
+});

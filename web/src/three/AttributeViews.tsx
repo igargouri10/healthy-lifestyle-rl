@@ -1,0 +1,96 @@
+/**
+ * Live 3D views for the profile cards. This module (and everything it pulls in
+ * from three.js) is loaded with React.lazy. Each view feeds page-side motion
+ * (springs, change tweens, a clock) into a pure object component and draws it
+ * through a drei <View> into the shared canvas.
+ */
+import { PerspectiveCamera, View } from "@react-three/drei";
+import { useRef, type ReactNode } from "react";
+import type { UserProfile } from "../sim/profiles";
+import { useObjectColors, type ObjectColors } from "./colors";
+import { stepPace } from "./poses";
+import { useChange, useClock, useSmoothed } from "./useSmoothed";
+import { Calendar } from "./objects/Calendar";
+import { Die } from "./objects/Die";
+import { Figures } from "./objects/Figures";
+import { Footprints } from "./objects/Footprints";
+import { HeightRuler } from "./objects/HeightRuler";
+import { MoonSky } from "./objects/MoonSky";
+import { Scale } from "./objects/Scale";
+import { Target } from "./objects/Target";
+
+export type AttributeKind = "age" | "sex" | "height" | "weight" | "goal" | "steps" | "sleep" | "seed";
+
+interface LiveProps {
+  profile: UserProfile;
+  seed: number;
+  colors: ObjectColors;
+}
+
+function AgeObject({ profile, colors }: LiveProps) {
+  const { t, previous } = useChange(profile.age, 0.45);
+  // The number changes while the page is edge-on, as in the mockup.
+  return <Calendar value={t < 0.5 ? previous : profile.age} t={t} colors={colors} />;
+}
+
+function SexObject({ profile, colors }: LiveProps) {
+  const female = useSmoothed(profile.sexCode === 0 ? 1 : 0, { stiffness: 90 });
+  return <Figures value={female} colors={colors} />;
+}
+
+function HeightObject({ profile, colors }: LiveProps) {
+  return <HeightRuler value={useSmoothed(profile.heightCm)} colors={colors} />;
+}
+
+function WeightObject({ profile, colors }: LiveProps) {
+  return <Scale value={useSmoothed(profile.initialWeightKg, { stiffness: 140 })} colors={colors} />;
+}
+
+function GoalObject({ profile, colors }: LiveProps) {
+  const { t } = useChange(profile.goalType, 0.5);
+  return <Target value={profile.goalType} t={t} colors={colors} />;
+}
+
+function StepsObject({ profile, colors }: LiveProps) {
+  const clock = useClock();
+  const pace = stepPace(profile.activityBaselineSteps);
+  // Integrate the stride phase so a pace change speeds the prints up without
+  // making them jump. Footprints reads phase as t / pace.
+  const acc = useRef({ clock, phase: 0 });
+  acc.current.phase += (clock - acc.current.clock) / pace;
+  acc.current.clock = clock;
+  return <Footprints value={profile.activityBaselineSteps} t={acc.current.phase * pace} colors={colors} />;
+}
+
+function SleepObject({ profile, colors }: LiveProps) {
+  return <MoonSky value={useSmoothed(profile.sleepBaselineH)} colors={colors} />;
+}
+
+function SeedObject({ seed, colors }: LiveProps) {
+  const { t } = useChange(seed, 0.8);
+  return <Die value={seed} t={t} colors={colors} />;
+}
+
+const OBJECTS: Record<AttributeKind, (p: LiveProps) => ReactNode> = {
+  age: AgeObject,
+  sex: SexObject,
+  height: HeightObject,
+  weight: WeightObject,
+  goal: GoalObject,
+  steps: StepsObject,
+  sleep: SleepObject,
+  seed: SeedObject,
+};
+
+export function AttributeView({ kind, profile, seed }: { kind: AttributeKind; profile: UserProfile; seed: number }) {
+  const colors = useObjectColors();
+  const Live = OBJECTS[kind];
+  return (
+    <View style={{ width: "100%", height: "100%" }} data-three-view="">
+      <PerspectiveCamera makeDefault position={[0, 0, 4]} fov={35} />
+      <ambientLight intensity={1.4} />
+      <directionalLight position={[2, 4, 5]} intensity={2.2} />
+      <Live profile={profile} seed={seed} colors={colors} />
+    </View>
+  );
+}
