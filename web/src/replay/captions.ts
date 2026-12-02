@@ -7,7 +7,7 @@ const CLIP_SENTENCES: Record<string, string> = {
   sleep_floor: "Safety layer clipped it: this would cut the sleep goal below the safe minimum.",
   sleep_ceiling: "Safety layer clipped it: this would push the sleep goal above the safe maximum.",
   step_increase: "Safety layer clipped it: the step goal would have jumped too far in one day.",
-  step_floor: "Safety layer clipped it: this would drop the step goal below the safe minimum.",
+  step_floor: "Safety layer clipped it: the step goal can't go below zero.",
   protein_floor: "Safety layer clipped it: this would push protein below the safe minimum.",
   protein_ceiling: "Safety layer clipped it: this would push protein above the safe maximum.",
   low_recovery_block: "Safety layer clipped it: recovery is too low to add more steps today.",
