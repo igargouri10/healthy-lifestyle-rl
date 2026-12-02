@@ -5,97 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Lifestyle RL Simulator</title>
     <meta name="description" content="Run a trained PPO agent on a simulated 60-day lifestyle plan in your browser. Simulation only, not medical advice." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div class="disclaimer" role="note" id="disclaimer">
-      <strong>Simulation only — not medical advice.</strong>
-      <span class="disclaimer-more">Simulated personas and a toy transition model built for a reinforcement-learning class project. Nothing here is a recommendation for a real person.</span>
-    </div>
-
-    <header class="masthead">
-      <p class="eyebrow">Reinforcement learning · safety layer · in-browser inference</p>
-      <h1>Healthy Lifestyle RL</h1>
-      <p class="lede">
-        A PPO agent adjusts a simulated person's calorie, sleep, activity and protein targets once a day for 60 days.
-        A safety layer clips any unsafe adjustment before it reaches the simulator. Compare the agent with the hand-written
-        rule-based baseline on the same random seed.
-      </p>
-    </header>
-
-    <main>
-      <form id="controls" class="controls" autocomplete="off">
-        <fieldset>
-          <legend>Simulated profile</legend>
-          <label>Goal
-            <select name="goal" id="goal">
-              <option value="general_wellness">General wellness</option>
-              <option value="maintenance">Maintenance</option>
-              <option value="activity_consistency">Activity consistency</option>
-              <option value="gradual_management">Gradual weight management</option>
-              <option value="performance_support">Performance support</option>
-            </select>
-          </label>
-          <label>Age <input name="age" type="number" min="18" max="70" step="1" required /></label>
-          <label>Sex (BMR formula)
-            <select name="sex">
-              <option value="0">Female</option>
-              <option value="1">Male</option>
-            </select>
-          </label>
-          <label>Height (cm) <input name="height" type="number" min="150" max="200" step="1" required /></label>
-          <label>Weight (kg) <input name="weight" type="number" min="45" max="130" step="0.5" required /></label>
-        </fieldset>
-        <details class="more">
-          <summary>Baseline habits and seed</summary>
-          <div class="more-grid">
-            <label>Daily steps <input name="steps" type="number" min="2000" max="14000" step="100" required /></label>
-            <label>Sleep (h) <input name="sleep" type="number" min="5.5" max="9" step="0.1" required /></label>
-            <label>Random seed <input name="seed" type="number" min="0" max="999999" step="1" value="0" required /></label>
-          </div>
-        </details>
-        <div class="actions">
-          <button type="submit" id="run" disabled>Loading model…</button>
-          <span class="status" id="status" role="status" aria-live="polite"></span>
-        </div>
-      </form>
-
-      <section id="results" class="results" hidden aria-labelledby="results-h">
-        <h2 id="results-h" class="visually-hidden">Results</h2>
-        <div class="stats" id="stats"></div>
-        <div class="legend" aria-hidden="true">
-          <span><i class="key key-ppo"></i>PPO agent</span>
-          <span><i class="key key-rule"></i>Rule-based baseline</span>
-          <span><i class="key key-rug"></i>Safety layer clipped the PPO action</span>
-          <span class="legend-note">Where only blue shows, both policies produced the same value.</span>
-        </div>
-        <div class="charts" id="charts"></div>
-
-        <h3 class="section-h">Daily decisions</h3>
-        <p class="hint">Each square is one day. Filled = the policy changed a target; outlined = it kept targets steady. A red mark means the safety layer clipped that day's adjustment.</p>
-        <div class="timeline" id="timeline"></div>
-
-        <details class="log">
-          <summary>Day-by-day table</summary>
-          <div class="table-wrap"><table id="log"></table></div>
-        </details>
-      </section>
-
-      <section class="about">
-        <h3 class="section-h">How it works</h3>
-        <ul>
-          <li>The environment, safety layer and reward function are TypeScript ports of the Python package. A parity test replays Python rollouts and checks every observation and reward match.</li>
-          <li>The policy is the repo's PPO actor network, exported to ONNX and run with onnxruntime-web. Nothing leaves your browser.</li>
-          <li>The agent was trained on jittered copies of the general-wellness persona only. Other goals and custom profiles are out-of-distribution, which is part of what the demo shows.</li>
-          <li>Honest result: across 20 evaluation episodes per persona, PPO averages 203.6 reward versus 207.1 for the rule-based baseline (DQN 197.0, random 178.0). The simple heuristic is hard to beat on this reward.</li>
-        </ul>
-        <p><a href="https://github.com/igargouri10/healthy-lifestyle-rl">Source, report and evaluation on GitHub</a></p>
-      </section>
-    </main>
-
-    <div class="tooltip" id="tooltip" hidden></div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
