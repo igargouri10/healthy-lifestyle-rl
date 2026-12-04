@@ -7,7 +7,21 @@
     <meta name="description" content="Run a trained PPO agent on a simulated 60-day lifestyle plan in your browser. Simulation only, not medical advice." />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!--
+        Static first paint: the title and the disclaimer show before any script
+        loads. React replaces this when it mounts (src/main.tsx). Colours and
+        sizes are the Astryx theme variables from the stylesheet in <head>, with
+        CSS system colours as fallbacks.
+      -->
+      <p
+        role="note"
+        style="margin: 0; padding: var(--spacing-3, 0.75rem) var(--spacing-6, 1.5rem); background: var(--color-warning-muted, Mark); color: var(--color-text-primary, CanvasText); font-family: var(--font-family-body, system-ui, sans-serif); font-weight: 700"
+      >Simulation only — not medical advice.</p>
+      <main style="padding: var(--spacing-6, 1.5rem); color: var(--color-text-primary, CanvasText); font-family: var(--font-family-body, system-ui, sans-serif)">
+        <h1 style="margin: 0">Healthy Lifestyle RL</h1>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

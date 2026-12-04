@@ -1,12 +1,13 @@
 import { LayoutContent, VStack } from "@astryxdesign/core/Layout";
+import { lazy, Suspense } from "react";
 import type { UserProfile } from "../sim/profiles";
 import { Masthead } from "../ui/Masthead";
 import { ProfilePanel } from "../ui/ProfilePanel";
-import { ChartGrid } from "../results/ChartGrid";
-import { DayTable } from "../results/DayTable";
-import { StatsRow } from "../results/StatsRow";
 import { About } from "../ui/About";
 import { RunPanel, type RunPanelProps } from "../ui/RunPanel";
+
+// Stats, charts and the table render only after a run: keep them out of the entry chunk.
+const Results = lazy(() => import("../results/Results"));
 
 export interface DashboardProps {
   embed: boolean;
@@ -33,11 +34,9 @@ export default function Dashboard({ embed, profile, seed, onProfileChange, onSee
         </VStack>
         <VStack gap={6} data-region="results">
           {run.result ? (
-            <>
-              <StatsRow ppo={run.result.ppo} rule={run.result.rule} />
-              <ChartGrid ppo={run.result.ppo} rule={run.result.rule} />
-              <DayTable ppo={run.result.ppo} rule={run.result.rule} />
-            </>
+            <Suspense fallback={null}>
+              <Results ppo={run.result.ppo} rule={run.result.rule} />
+            </Suspense>
           ) : null}
         </VStack>
         {embed ? null : (
