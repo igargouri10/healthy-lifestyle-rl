@@ -45,3 +45,30 @@ export function dayToFrame(tl: Timeline, day: number): number {
   if (last < 0) return 0;
   return tl.startFrame[Math.min(Math.max(Math.trunc(day), 0), last)];
 }
+
+/** Frames the safety shield takes to rise on a clip day (ReplayScene). */
+export const SHIELD_RISE_FRAMES = 6;
+/** Fraction of a clip day's span at which the blocked token reaches the shield (ReplayScene). */
+export const TOKEN_AT_SHIELD = 0.3;
+
+/**
+ * The frame a user seek (scrubber, policy switch) lands on for a day: one where
+ * the day reads as settled. Gauges have finished easing to the day's values
+ * (the last base frame), and on a safety-clip day the shield is raised with the
+ * blocked token at it. dayToFrame's first frame would still show the previous
+ * day's gauges and, on a clip day, no shield.
+ */
+export function settledFrame(tl: Timeline, o: TimelineOptions, day: number): number {
+  const last = tl.startFrame.length - 1;
+  if (last < 0) return 0;
+  const d = Math.min(Math.max(Math.trunc(day), 0), last);
+  const start = tl.startFrame[d];
+  const end = d < last ? tl.startFrame[d + 1] : tl.durationInFrames;
+  const span = end - start;
+  const settled = Math.max(0, o.framesPerDay - 1);
+  const local =
+    span > o.framesPerDay
+      ? Math.max(settled, SHIELD_RISE_FRAMES, Math.round(span * TOKEN_AT_SHIELD))
+      : settled;
+  return start + Math.min(local, span - 1);
+}
