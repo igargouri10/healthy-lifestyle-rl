@@ -1,3 +1,6 @@
+import { VStack, HStack } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
+import { useEffect, useRef, useState } from "react";
 /**
  * One small-multiple line chart. Plain SVG; the crosshair index lives in the
  * parent ChartGrid so all four charts move together. Text uses text tokens,
@@ -31,7 +34,7 @@ export interface ChartColors {
   font: string;
 }
 
-const W = 520;
+const FALLBACK_W = 520;
 const H = 220;
 const PAD = { l: 52, r: 16, t: 12, b: 26 };
 const FONT = 11;
@@ -63,6 +66,19 @@ export interface LineChartProps {
 
 export function LineChart({ metric, ppo, rule, colors, index, isActive, onIndex, onStep }: LineChartProps) {
   const n = ppo.days.length;
+  // The viewBox width is the measured container width, so SVG text renders at its CSS size.
+  const wrapRef = useRef<HTMLElement>(null);
+  const [W, setW] = useState(FALLBACK_W);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (w > 0) setW(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const values = [...ppo.days, ...rule.days].map((d) => d[metric.key]);
   let lo = Math.min(...values);
   let hi = Math.max(...values);
@@ -85,7 +101,6 @@ export function LineChart({ metric, ppo, rule, colors, index, isActive, onIndex,
   const text = { fill: colors.text, fontSize: FONT, fontFamily: colors.font };
   const tickX = [1, 15, 30, 45, 60].filter((d) => d <= n);
 
-  // Tooltip: both series at the shared day, drawn inside the chart.
   const tipRows =
     index === null
       ? []
@@ -93,11 +108,11 @@ export function LineChart({ metric, ppo, rule, colors, index, isActive, onIndex,
           { id: "ppo", label: "PPO", color: colors.ppo, d: ppo.days[index] },
           { id: "rule", label: "Rule-based", color: colors.rule, d: rule.days[index] },
         ];
-  const TIP_W = 270;
-  const TIP_H = 14 + tipRows.length * 30;
-  const tipX = index !== null && x(index) + 12 + TIP_W > W - PAD.r ? x(index) - 12 - TIP_W : (index !== null ? x(index) + 12 : 0);
+  const flip = index !== null && x(index) > W / 2;
+  const tipSpace = index === null ? 0 : flip ? x(index) - 12 : W - x(index) - 12;
 
   return (
+    <VStack ref={wrapRef} style={{ position: "relative" }}>
     <svg
       viewBox={`0 0 ${W} ${H}`}
       role="img"
@@ -149,21 +164,38 @@ export function LineChart({ metric, ppo, rule, colors, index, isActive, onIndex,
             <circle key={r.id} cx={x(index)} cy={y(r.d[metric.key])} r={4.5} fill={r.color} stroke={colors.surface} strokeWidth={1.5} />
           ))
         : null}
-      {index !== null && isActive ? (
-        <g pointerEvents="none">
-          <rect x={tipX} y={PAD.t} width={TIP_W} height={TIP_H} rx={6} fill={colors.surface} stroke={colors.grid} />
-          <text x={tipX + 10} y={PAD.t + 16} fontWeight={600} {...text}>{`Day ${index + 1} · ${metric.title}`}</text>
-          {tipRows.map((r, k) => (
-            <g key={r.id}>
-              <rect x={tipX + 10} y={PAD.t + 26 + k * 30} width={10} height={10} rx={2} fill={r.color} />
-              <text x={tipX + 26} y={PAD.t + 35 + k * 30} fontWeight={600} {...text}>{metric.format(r.d[metric.key])}</text>
-              <text x={tipX + 26} y={PAD.t + 48 + k * 30} {...text}>
-                {`${r.label}: ${r.d.actionMeaning}${r.d.intervention ? " (safety clipped)" : ""}`}
-              </text>
-            </g>
-          ))}
-        </g>
-      ) : null}
     </svg>
+    {index !== null && isActive ? (
+      <VStack
+        data-tooltip=""
+        gap={1}
+        style={{
+          position: "absolute",
+          top: PAD.t,
+          left: flip ? x(index) - 12 : x(index) + 12,
+          transform: flip ? "translateX(-100%)" : undefined,
+          maxWidth: Math.max(140, tipSpace),
+          pointerEvents: "none",
+          padding: "var(--spacing-2)",
+          background: "var(--color-background-surface)",
+          border: "1px solid var(--color-border-emphasized)",
+          borderRadius: "var(--radius-md)",
+        }}
+      >
+        <Text type="label" weight="semibold">{`Day ${index + 1} · ${metric.title}`}</Text>
+        {tipRows.map((r) => (
+          <HStack key={r.id} gap={2} align="start">
+            <svg width={16} height={14} viewBox="0 0 16 14" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <line x1={1} x2={15} y1={7} y2={7} stroke={r.color} strokeWidth={2} strokeLinecap="round" />
+            </svg>
+            <Text type="supporting">
+              <Text type="supporting" weight="semibold">{metric.format(r.d[metric.key])}</Text>
+              {` ${r.label}: ${r.d.actionMeaning}${r.d.intervention ? " (safety clipped)" : ""}`}
+            </Text>
+          </HStack>
+        ))}
+      </VStack>
+    ) : null}
+    </VStack>
   );
 }

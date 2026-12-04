@@ -2,7 +2,7 @@
 import { Theme } from "@astryxdesign/core/theme";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultThemeSlug, themes } from "../../src/astryx-themes";
 import { ChartGrid } from "../../src/results/ChartGrid";
 import { DayTable } from "../../src/results/DayTable";
@@ -90,6 +90,35 @@ describe("About", () => {
 describe("ChartGrid", () => {
   const ppo = episode(60, {}, (i) => ({ intervention: i === 9, weightKg: 80 - i * 0.1 }));
   const rule = episode(60, { policy: "rule" }, (i) => ({ actionMeaning: "hold", weightKg: 80 - i * 0.05 }));
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private cb: ResizeObserverCallback) {}
+        observe() {
+          this.cb([{ contentRect: { width: 300 } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sizes the viewBox to the measured width and shows an HTML tooltip", () => {
+    themed(<ChartGrid ppo={ppo} rule={rule} />);
+    const [first] = screen.getAllByRole("img", { name: /over 60 days/ });
+    expect(first.getAttribute("viewBox")).toBe("0 0 300 220");
+    fireEvent.keyDown(first, { key: "ArrowLeft" });
+    const tip = document.querySelector("[data-tooltip]") as HTMLElement;
+    expect(tip).not.toBeNull();
+    expect(tip.closest("svg")).toBeNull();
+    expect(tip.style.pointerEvents).toBe("none");
+    expect(tip).toHaveTextContent("Day 59 · Weight");
+    expect(tip).toHaveTextContent("74.20 kg PPO: increase sleep target");
+    expect(tip).toHaveTextContent("77.10 kg Rule-based: hold");
+  });
 
   it("renders four role=img charts naming the metric", () => {
     themed(<ChartGrid ppo={ppo} rule={rule} />);
