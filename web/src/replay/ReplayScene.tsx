@@ -41,6 +41,8 @@ export type ReplaySceneProps = {
   policy: Policy;
   timing?: TimelineOptions;
   layout?: ReplayLayout;
+  /** WebGL pixel ratio. The video scales the frame up and passes its scale so the 3D stage stays sharp. */
+  dpr?: number;
 };
 
 export type ReplayLayout = "full" | "stage";
@@ -179,7 +181,7 @@ const CARD: CSSProperties = {
   overflow: "hidden",
 };
 
-export function ReplayScene({ episodes, policy, timing = PAGE_TIMING, layout = "full" }: ReplaySceneProps) {
+export function ReplayScene({ episodes, policy, timing = PAGE_TIMING, layout = "full", dpr }: ReplaySceneProps) {
   const days = episodes[policy].days;
   const f = useFrameState(days, timing);
   const AgentIcon = policy === "ppo" ? Cpu : ClipboardList;
@@ -196,7 +198,7 @@ export function ReplayScene({ episodes, policy, timing = PAGE_TIMING, layout = "
     return (
       <AbsoluteFill style={frameStyle}>
         <Place style={{ ...stage, background: "var(--color-background-muted)" }}>
-          {hasWebGL() ? <Stage3D policy={policy} f={f} box={stage} /> : <Stage2D policy={policy} f={f} box={stage} />}
+          {hasWebGL() ? <Stage3D policy={policy} f={f} box={stage} dpr={dpr} /> : <Stage2D policy={policy} f={f} box={stage} />}
           <Token f={f} box={stage} size={font.token} />
         </Place>
         <Place
@@ -238,7 +240,7 @@ export function ReplayScene({ episodes, policy, timing = PAGE_TIMING, layout = "
           <Flow style={{ marginLeft: "auto", fontSize: font.day, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{dayText}</Flow>
         </Place>
         <Place style={{ ...stage, background: "var(--color-background-muted)" }}>
-          {hasWebGL() ? <Stage3D policy={policy} f={f} box={stage} /> : <Stage2D policy={policy} f={f} box={stage} />}
+          {hasWebGL() ? <Stage3D policy={policy} f={f} box={stage} dpr={dpr} /> : <Stage2D policy={policy} f={f} box={stage} />}
           <Token f={f} box={stage} size={font.token} />
         </Place>
         <Place
@@ -274,7 +276,7 @@ function worldX(frac: number, box: Box): number {
   return (frac - 0.5) * visibleH * (box.width / box.height);
 }
 
-function Stage3D({ policy, f, box }: { policy: Policy; f: FrameState; box: Box }) {
+function Stage3D({ policy, f, box, dpr }: { policy: Policy; f: FrameState; box: Box; dpr?: number }) {
   const colors = useObjectColors();
   const pulse = clamp01(1 - f.beat);
   return (
@@ -283,6 +285,7 @@ function Stage3D({ policy, f, box }: { policy: Policy; f: FrameState; box: Box }
       height={box.height}
       camera={{ position: [0, 0.6, CAMERA_Z], fov: FOV }}
       gl={{ alpha: true, antialias: true }}
+      dpr={dpr}
       style={{ position: "absolute", inset: 0 }}
     >
       <ambientLight intensity={0.9} />

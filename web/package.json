@@ -9,10 +9,13 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "gen:ziggurat": "node scripts/gen_ziggurat.mjs"
+    "gen:ziggurat": "node scripts/gen_ziggurat.mjs",
+    "video": "remotion render src/video/index.ts Walkthrough video-out/walkthrough.mp4",
+    "video:studio": "remotion studio src/video/index.ts"
   },
   "devDependencies": {
     "@astryxdesign/cli": "0.7.17",
+    "@remotion/cli": "4.0.548",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
