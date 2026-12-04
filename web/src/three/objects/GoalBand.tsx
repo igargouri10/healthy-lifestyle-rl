@@ -3,9 +3,19 @@ import { TRACK_HALF } from "../poses";
 import type { ObjectColors } from "../colors";
 
 const TRACK_H = 0.12;
-const TRACK_D = 0.3;
-const BAND_H = 0.16;
-const TICK_H = 0.42;
+const TRACK_D = 0.2;
+const BAND_H = 0.18;
+const TICK_H = 0.36;
+const CONE_R = 0.15;
+const CONE_H = 0.3;
+/** Outline around each marker: a larger ink cone just behind it. */
+const OUTLINE = 0.04;
+/** Tip of the first marker, just under the track. */
+const TIP_Y = -BAND_H / 2 - 0.02;
+/** The rule-based marker sits one marker lower, so equal positions never hide a marker. */
+const ROW = CONE_H + 0.04;
+/** Lifts the whole object so it is centred in the view (ticks on top, two marker rows below). */
+const CENTRE_Y = 0.24;
 
 export interface GoalBandMarkers {
   /** PPO's average weekly weight change, as a track position (see `trackX`). */
@@ -14,21 +24,28 @@ export interface GoalBandMarkers {
   rule: number;
 }
 
-/** A small cone pointing at the track: from above (`side` 1) or from below (`side` -1). */
-function Marker({ x, side, color }: { x: number; side: 1 | -1; color: string }) {
+/** An upward cone under the track with its tip at `tipY`, outlined in ink. */
+function Marker({ x, tipY, color, ink }: { x: number; tipY: number; color: string; ink: string }) {
   return (
-    <mesh position={[x, side * 0.36, TRACK_D / 2]} rotation={[0, 0, side === 1 ? Math.PI : 0]}>
-      <coneGeometry args={[0.1, 0.24, 20]} />
-      <meshBasicMaterial color={color} toneMapped={false} />
-    </mesh>
+    <group position={[x, tipY - CONE_H / 2, TRACK_D / 2 + 0.06]}>
+      <mesh position={[0, OUTLINE / 2, -0.03]}>
+        <coneGeometry args={[CONE_R + OUTLINE, CONE_H + OUTLINE * 2, 24]} />
+        <meshBasicMaterial color={ink} toneMapped={false} />
+      </mesh>
+      <mesh>
+        <coneGeometry args={[CONE_R, CONE_H, 24]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </mesh>
+    </group>
   );
 }
 
 /**
- * Weekly weight-change track: -0.5 kg/week at the left end, +0.5 at the right,
- * a tick at 0. The goal's band (`lo` to `hi`, track units from `bandExtent`)
- * is lit in the success colour. After a run, PPO's marker points down from
- * above the track and the rule-based marker points up from below it.
+ * Weekly weight-change track, seen almost front-on: -0.5 kg/week at the left
+ * end, +0.5 at the right, a tick at 0. The goal's band (`lo` to `hi`, track
+ * units from `bandExtent`) is lit in the success colour. After a run, a PPO
+ * marker and, one row lower, a rule-based marker point up at where each
+ * policy ended up. The page draws the scale labels as HTML under the view.
  */
 export function GoalBand({
   lo,
@@ -43,15 +60,15 @@ export function GoalBand({
 }) {
   const width = Math.max(0.02, hi - lo);
   return (
-    <group rotation={[0.35, -0.25, 0]}>
+    <group position={[0, CENTRE_Y, 0]} rotation={[0.12, 0, 0]}>
       {/* track */}
-      <RoundedBox args={[TRACK_HALF * 2 + 0.12, TRACK_H, TRACK_D]} radius={0.04} smoothness={3}>
+      <RoundedBox args={[TRACK_HALF * 2, TRACK_H, TRACK_D]} radius={0.04} smoothness={3}>
         <meshStandardMaterial color={colors.muted} roughness={0.7} />
       </RoundedBox>
       {/* end ticks at -0.5 and +0.5 kg/week */}
       {[-TRACK_HALF, TRACK_HALF].map((x) => (
-        <mesh key={x} position={[x, 0, 0]}>
-          <boxGeometry args={[0.03, TICK_H * 0.6, TRACK_D + 0.02]} />
+        <mesh key={x} position={[x, 0, 0.02]}>
+          <boxGeometry args={[0.04, TICK_H, TRACK_D + 0.02]} />
           <meshStandardMaterial color={colors.line} roughness={0.6} />
         </mesh>
       ))}
@@ -67,8 +84,8 @@ export function GoalBand({
       </mesh>
       {markers ? (
         <>
-          <Marker x={markers.ppo} side={1} color={colors.blue} />
-          <Marker x={markers.rule} side={-1} color={colors.orange} />
+          <Marker x={markers.ppo} tipY={TIP_Y} color={colors.blue} ink={colors.ink} />
+          <Marker x={markers.rule} tipY={TIP_Y - ROW} color={colors.orange} ink={colors.ink} />
         </>
       ) : null}
     </group>
