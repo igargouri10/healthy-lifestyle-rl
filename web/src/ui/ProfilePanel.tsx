@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Grid, GridSpan } from "@astryxdesign/core/Grid";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { InfoTip } from "@astryxdesign/core/InfoTip";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
@@ -12,7 +13,9 @@ import {
   Calendar,
   Dices,
   Footprints,
+  Minus,
   Moon,
+  Plus,
   Ruler,
   Scale,
   Target,
@@ -26,7 +29,7 @@ import type { AttributeKind } from "../three/AttributeViews";
 import { useThreeEnabled } from "../three/ThreeStage";
 import type { EpisodeResult } from "../rollout";
 import type { GoalBandMarkers } from "../three/objects/GoalBand";
-import { aimPhrase, trackX, weeklyChangeKg } from "../three/poses";
+import { aimPhrase, GOAL_TRACK_INSET, trackX, weeklyChangeKg } from "../three/poses";
 import { AttributeCard, ObjectFallback } from "./AttributeCard";
 
 // three.js and the object modules load in their own chunk, only when WebGL is on.
@@ -56,23 +59,28 @@ function isNumberText(text: string): boolean {
   return t !== "" && Number.isFinite(Number(t));
 }
 
+const fmtStep = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
 /**
- * Number field paired with a slider: typing and -/+ steppers that move by the
- * attribute's step. A valid entry commits on blur or Enter and the caller
- * clamps and snaps it (clampProfile). An empty or unreadable entry reverts to
- * the last valid value: NumberInput would keep the rejected draft, so the
- * field is remounted, which shows the committed value again.
+ * Number field paired with a slider, flanked by "−" and "+" buttons that move
+ * one step of the attribute (disabled at its min and max). A typed value
+ * commits on blur or Enter and the caller clamps and snaps it (clampProfile).
+ * An empty or unreadable entry reverts to the last valid value: NumberInput
+ * would keep the rejected draft, so the field is remounted, which shows the
+ * committed value again.
  */
 function NumberField({
   label,
-  units,
+  noun,
   value,
   range,
   formatValue,
   onChange,
 }: {
+  /** Accessible name with the unit, e.g. "Weight in kg". */
   label: string;
-  units: string;
+  /** Lower-case name for the step buttons, e.g. "weight". */
+  noun: string;
   value: number;
   range: { min: number; max: number; step: number };
   formatValue: (v: number) => string;
@@ -82,26 +90,43 @@ function NumberField({
   const revertIfInvalid = (text: string) => {
     if (!isNumberText(text)) setResets((n) => n + 1);
   };
+  const by = fmtStep.format(range.step);
   return (
-    <NumberInput
-      key={resets}
-      label={label}
-      isLabelHidden
-      units={units}
-      value={value}
-      min={range.min}
-      max={range.max}
-      step={range.step}
-      hasNumberSteppers
-      isWheelEnabled={false}
-      formatValue={formatValue}
-      onChange={onChange}
-      onBlur={(e) => revertIfInvalid(e.currentTarget.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") revertIfInvalid(e.currentTarget.value);
-      }}
-      width="100%"
-    />
+    // Tight gap: at 375 px a half-width card leaves about 70 px for the field.
+    <HStack gap={0.5} align="center">
+      <IconButton
+        label={`Decrease ${noun} by ${by}`}
+        icon={<Minus />}
+        size="sm"
+        isDisabled={value <= range.min}
+        onClick={() => onChange(value - range.step)}
+      />
+      <NumberInput
+        key={resets}
+        label={label}
+        isLabelHidden
+        size="sm"
+        value={value}
+        min={range.min}
+        max={range.max}
+        step={range.step}
+        isWheelEnabled={false}
+        formatValue={formatValue}
+        onChange={onChange}
+        onBlur={(e) => revertIfInvalid(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") revertIfInvalid(e.currentTarget.value);
+        }}
+        width="100%"
+      />
+      <IconButton
+        label={`Increase ${noun} by ${by}`}
+        icon={<Plus />}
+        size="sm"
+        isDisabled={value >= range.max}
+        onClick={() => onChange(value + range.step)}
+      />
+    </HStack>
   );
 }
 
@@ -122,28 +147,47 @@ export function goalMarkers(result: ProfileResult): GoalBandMarkers {
   return { ppo: trackX(episodeWeeklyChange(result.ppo)), rule: trackX(episodeWeeklyChange(result.rule)) };
 }
 
-/** Key for the goal band's markers: a dot per policy in its chart colour. */
+/** Key for the goal band's markers, each triangle in its policy's chart colour. */
 function MarkerLegend() {
-  const item = (color: string, label: string) => (
-    <HStack gap={1} align="center">
-      <VStack
-        width="var(--spacing-2)"
-        height="var(--spacing-2)"
-        style={{ background: color, borderRadius: "var(--radius-full)" }}
-      />
-      <Text type="supporting" color="secondary">
-        {label}
-      </Text>
-    </HStack>
+  const tri = (color: string) => (
+    <Text aria-hidden style={{ color }}>
+      ▲
+    </Text>
   );
   return (
-    <HStack gap={2} align="center" wrap="wrap" aria-label="Markers: each policy's average weekly weight change">
-      {item("var(--color-data-categorical-blue)", "PPO")}
-      {item("var(--color-data-categorical-orange)", "Rule-based")}
-      <Text type="supporting" color="secondary">
-        avg. change a week
-      </Text>
-    </HStack>
+    <Text type="supporting" color="secondary" data-testid="goal-legend">
+      {tri("var(--color-data-categorical-blue)")} PPO {tri("var(--color-data-categorical-orange)")} Rule-based:
+      average weekly change in the last run
+    </Text>
+  );
+}
+
+/**
+ * Scale under the goal band's 3D view: labels under the track's left end,
+ * centre and right end. The view's camera fits the track to all but
+ * GOAL_TRACK_INSET of the width at each side, so the labels line up.
+ */
+function GoalScale() {
+  return (
+    <VStack hAlign="center" aria-hidden>
+      <Grid columns={3} width={`${(1 - 2 * GOAL_TRACK_INSET) * 100}%`}>
+        <VStack hAlign="start">
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            −0.5 kg
+          </Text>
+        </VStack>
+        <VStack hAlign="center">
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            0
+          </Text>
+        </VStack>
+        <VStack hAlign="end">
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            +0.5 kg
+          </Text>
+        </VStack>
+      </Grid>
+    </VStack>
   );
 }
 
@@ -181,7 +225,7 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange, result }: 
     label: string,
     key: SliderKey,
     formatValue: (v: number) => string,
-    field: { label: string; units: string; format: (v: number) => string },
+    field: { label: string; noun: string; format: (v: number) => string },
   ) => {
     const { min, max, step } = ATTRIBUTE_RANGES[key];
     return (
@@ -193,7 +237,7 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange, result }: 
           min={min}
           max={max}
           step={step}
-          // The card header already shows the value; the formatter still gives
+          // The number field below shows the value; the formatter still gives
           // the thumb its aria-valuetext with units.
           valueDisplay="none"
           formatValue={formatValue}
@@ -201,7 +245,7 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange, result }: 
         />
         <NumberField
           label={field.label}
-          units={field.units}
+          noun={field.noun}
           value={profile[key]}
           range={ATTRIBUTE_RANGES[key]}
           formatValue={field.format}
@@ -224,9 +268,9 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange, result }: 
         <AttributeCard
           icon={Calendar}
           label="Age"
-          valueText={fmtInt.format(profile.age)}
+          unitText="years"
           object={object("age", Calendar)}
-          control={slider("Age", "age", fmtAge, { label: "Age in years", units: "years", format: fmtInt.format })}
+          control={slider("Age", "age", fmtAge, { label: "Age in years", noun: "age", format: fmtInt.format })}
         />,
       )}
       {fullRowOnPhone(
@@ -251,16 +295,16 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange, result }: 
       <AttributeCard
         icon={Ruler}
         label="Height"
-        valueText={fmtHeight(profile.heightCm)}
+        unitText="cm"
         object={object("height", Ruler)}
-        control={slider("Height", "heightCm", fmtHeight, { label: "Height in cm", units: "cm", format: fmtInt.format })}
+        control={slider("Height", "heightCm", fmtHeight, { label: "Height in cm", noun: "height", format: fmtInt.format })}
       />
       <AttributeCard
         icon={Scale}
         label="Weight"
-        valueText={fmtWeight(profile.initialWeightKg)}
+        unitText="kg"
         object={object("weight", Scale)}
-        control={slider("Weight", "initialWeightKg", fmtWeight, { label: "Weight in kg", units: "kg", format: fmtKg.format })}
+        control={slider("Weight", "initialWeightKg", fmtWeight, { label: "Weight in kg", noun: "weight", format: fmtKg.format })}
       />
       <AttributeCard
         icon={Target}
@@ -269,6 +313,7 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange, result }: 
         object={object("goal", Target)}
         caption={
           <VStack gap={1}>
+            {threeOn ? <GoalScale /> : null}
             <Text type="supporting" color="secondary">{`Aim: ${aimPhrase(profile.goalType)}`}</Text>
             {result ? <MarkerLegend /> : null}
           </VStack>
@@ -290,16 +335,16 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange, result }: 
       <AttributeCard
         icon={Footprints}
         label="Daily steps"
-        valueText={fmtInt.format(profile.activityBaselineSteps)}
+        unitText="steps"
         object={object("steps", Footprints)}
-        control={slider("Daily steps", "activityBaselineSteps", fmtSteps, { label: "Daily steps", units: "steps", format: fmtInt.format })}
+        control={slider("Daily steps", "activityBaselineSteps", fmtSteps, { label: "Daily steps", noun: "daily steps", format: fmtInt.format })}
       />
       <AttributeCard
         icon={Moon}
         label="Sleep"
-        valueText={fmtSleep(profile.sleepBaselineH)}
+        unitText="hours"
         object={object("sleep", Moon)}
-        control={slider("Sleep", "sleepBaselineH", fmtSleep, { label: "Sleep in hours", units: "h", format: (v) => v.toFixed(1) })}
+        control={slider("Sleep", "sleepBaselineH", fmtSleep, { label: "Sleep in hours", noun: "sleep", format: (v) => v.toFixed(1) })}
       />
       <AttributeCard
         icon={Dices}

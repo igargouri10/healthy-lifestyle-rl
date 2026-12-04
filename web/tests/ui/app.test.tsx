@@ -77,6 +77,13 @@ describe("Introduction", () => {
     });
   });
 
+  it("is the only lede: the masthead keeps its eyebrow and title but not the old paragraph", () => {
+    render(<App params={base} />);
+    expect(screen.getByRole("heading", { name: "Healthy Lifestyle RL" })).toBeInTheDocument();
+    expect(screen.getByText("Reinforcement learning · safety layer · in-browser inference")).toBeInTheDocument();
+    expect(screen.queryByText(/A PPO agent adjusts/)).toBeNull();
+  });
+
   it("sits above the profile controls", () => {
     render(<App params={base} />);
     const intro = screen.getByRole("region", { name: "Introduction" });

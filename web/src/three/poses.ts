@@ -48,6 +48,10 @@ export function needleAngle(weightKg: number): number {
 const TRACK_KG = 0.5;
 /** Half the track's length in scene units (the track runs -TRACK_HALF to +TRACK_HALF). */
 export const TRACK_HALF = 1.3;
+/** Share of the goal view's width left free outside each track end (the scale labels line up with this). */
+export const GOAL_TRACK_INSET = 0.08;
+/** Scene width the goal view's camera fits, so the track spans all but GOAL_TRACK_INSET at each side. */
+export const GOAL_FIT_W = (2 * TRACK_HALF) / (1 - 2 * GOAL_TRACK_INSET);
 
 /** Track position of a weekly weight change (kg/week), clamped to the track's ends. */
 export function trackX(kgPerWeek: number): number {

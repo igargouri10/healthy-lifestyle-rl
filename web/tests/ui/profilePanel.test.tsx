@@ -79,7 +79,7 @@ describe("number fields next to the sliders", () => {
     ["Height", "Height in cm", "cm"],
     ["Weight", "Weight in kg", "kg"],
     ["Daily steps", "Daily steps", "steps"],
-    ["Sleep", "Sleep in hours", "h"],
+    ["Sleep", "Sleep in hours", "hours"],
   ] as const;
 
   const field = (card: string, name: string) =>
@@ -125,15 +125,56 @@ describe("number fields next to the sliders", () => {
     );
   });
 
-  it("the steppers move by the attribute's step", () => {
+  it("the − and + buttons flank the field and move one step", () => {
     const onChange = vi.fn();
     render(<Stateful onChange={onChange} />);
     const sleep = Number(slider("Sleep").getAttribute("aria-valuenow"));
-    fireEvent.click(screen.getByRole("button", { name: "Increment Sleep in hours" }));
+    fireEvent.click(screen.getByRole("button", { name: "Increase sleep by 0.1" }));
     expect(onChange.mock.lastCall?.[0].sleepBaselineH).toBeCloseTo(sleep + 0.1, 6);
+    expect(field("Sleep", "Sleep in hours")).toHaveValue((sleep + 0.1).toFixed(1));
     const weight = Number(slider("Weight").getAttribute("aria-valuenow"));
-    fireEvent.click(screen.getByRole("button", { name: "Decrement Weight in kg" }));
+    fireEvent.click(screen.getByRole("button", { name: "Decrease weight by 0.5" }));
     expect(onChange.mock.lastCall?.[0].initialWeightKg).toBe(weight - 0.5);
+    const steps = Number(slider("Daily steps").getAttribute("aria-valuenow"));
+    fireEvent.click(screen.getByRole("button", { name: "Increase daily steps by 100" }));
+    expect(onChange.mock.lastCall?.[0].activityBaselineSteps).toBe(steps + 100);
+    // Order in the card: −, field, +.
+    const card = screen.getByRole("group", { name: "Age" });
+    const order = [
+      within(card).getByRole("button", { name: "Decrease age by 1" }),
+      field("Age", "Age in years"),
+      within(card).getByRole("button", { name: "Increase age by 1" }),
+    ];
+    expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the − button is disabled at the minimum and + at the maximum", () => {
+    const onChange = vi.fn();
+    render(<Stateful onChange={onChange} />);
+    type(field("Age", "Age in years"), "18");
+    const dec = screen.getByRole("button", { name: "Decrease age by 1" });
+    expect(dec).toHaveAttribute("aria-disabled", "true");
+    onChange.mockClear();
+    fireEvent.click(dec);
+    expect(onChange).not.toHaveBeenCalled();
+    type(field("Height", "Height in cm"), "200");
+    expect(screen.getByRole("button", { name: "Increase height by 1" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Decrease height by 1" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it.each([
+    ["Age", "years"],
+    ["Height", "cm"],
+    ["Weight", "kg"],
+    ["Daily steps", "steps"],
+    ["Sleep", "hours"],
+  ])("the %s header shows the unit, not a duplicate of the value", (card, unit) => {
+    render(<Stateful onChange={() => {}} />);
+    const group = screen.getByRole("group", { name: card });
+    const value = (field(card, card) as HTMLInputElement).value;
+    expect(within(group).queryAllByText((_, el) => el?.textContent === value && el.tagName !== "INPUT")).toHaveLength(0);
+    expect(within(group).getByText(unit)).toBeInTheDocument();
   });
 
   it("an out-of-range value is clamped and an off-step value snaps", () => {
@@ -226,13 +267,31 @@ describe("ProfilePanel", () => {
     it("shows the legend only with a result", () => {
       setup("general_wellness");
       const card = () => screen.getByRole("group", { name: "Goal" });
-      expect(within(card()).queryByText("PPO")).toBeNull();
-      expect(within(card()).queryByText("Rule-based")).toBeNull();
+      expect(within(card()).queryByTestId("goal-legend")).toBeNull();
       cleanup();
       setup("general_wellness", { ppo: episode(80, 79), rule: episode(80, 79.5) });
-      expect(within(card()).getByText("PPO")).toBeInTheDocument();
-      expect(within(card()).getByText("Rule-based")).toBeInTheDocument();
+      expect(within(card()).getByTestId("goal-legend")).toHaveTextContent(
+        "▲ PPO ▲ Rule-based: average weekly change in the last run",
+      );
     });
+  });
+
+  it("with WebGL the goal band has an HTML scale under it: −0.5 kg, 0, +0.5 kg", async () => {
+    vi.mocked(hasWebGL).mockReturnValue(true);
+    try {
+      setup();
+      const card = screen.getByRole("group", { name: "Goal" });
+      await waitFor(() => expect(within(card).getByText("−0.5 kg")).toBeInTheDocument());
+      expect(within(card).getByText("0")).toBeInTheDocument();
+      expect(within(card).getByText("+0.5 kg")).toBeInTheDocument();
+    } finally {
+      vi.mocked(hasWebGL).mockReturnValue(false);
+    }
+  });
+
+  it("without WebGL the goal card shows no scale (there is no band to read)", () => {
+    setup();
+    expect(within(screen.getByRole("group", { name: "Goal" })).queryByText("+0.5 kg")).toBeNull();
   });
 
   it("changing the Weight slider to 90 calls onChange with initialWeightKg 90", () => {
