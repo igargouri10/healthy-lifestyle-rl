@@ -97,7 +97,7 @@ DQN and PPO training scripts are fully implemented and tested for correctness vi
 
 What the page shows:
 
-- **3D attribute objects.** One three.js object per tracked attribute (react-three-fiber), animated from the simulated state.
+- **3D attribute objects.** One three.js object per profile input (react-three-fiber), driven by the values you set in the form, not by the simulated state.
 - **60-day replay.** A Remotion Player replays the episode day by day. A switch flips between PPO and Rule-based. The scene shows the daily action, a safety-layer shield that lights up on each intervention, gauges, and a scrubber to jump to any day.
 - **Results.** Charts of weight, sleep, steps and adherence, summary stats for both agents, and a day-by-day table of actions and safety interventions.
 
@@ -115,9 +115,8 @@ flowchart LR
         ORT -- "argmax action" --> SAFE["Safety layer"]
         SAFE -- "clipped deltas" --> ENV
         ENV --> RB["Rule-based baseline<br/>same seed"]
-        ENV --> OBJ["three.js attribute objects<br/>react-three-fiber"]
         ENV --> RS["ReplayScene<br/>Remotion Player on the page"]
-        UI --> OBJ
+        UI --> OBJ["three.js attribute objects<br/>react-three-fiber"]
     end
     subgraph Video["Video (Remotion)"]
         EP["web/src/video/episode.json"] --> RS2["Same ReplayScene<br/>in the walkthrough video"]
@@ -147,7 +146,7 @@ python scripts/export_parity_fixtures.py
 # 3. Test, develop, build
 cd web
 npm ci
-npm test          # JS vs Python parity test
+npm test          # JS vs Python parity test and the UI tests (jsdom)
 npm run dev       # http://localhost:5173
 npm run build     # static site in web/dist
 ```
@@ -163,6 +162,8 @@ npm run video:studio   # opens Remotion Studio to preview and tweak
 ```
 
 The first `npm run video` downloads Remotion's headless browser, so expect a one-time wait.
+
+**Remotion licence:** Remotion is free for individuals; companies may need a paid licence (see https://www.remotion.dev/license). The page's Remotion Player prints a licence notice in the browser console; whether to silence it with the Player's `acknowledgeRemotionLicense` prop is the repository owner's call, so this repo leaves it unset.
 
 ### Deploy (free static hosting)
 
