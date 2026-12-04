@@ -79,7 +79,7 @@ export function ChartsScene({ ppo, rule, seed }: { ppo: EpisodeResult; rule: Epi
           </Reveal>
         </VStack>
         <VStack style={{ flex: 1, minWidth: 0, pointerEvents: "none", clipPath: `inset(0 ${100 - drawn}% 0 0)` }}>
-          <ChartGrid ppo={ppo} rule={rule} />
+          <ChartGrid ppo={ppo} rule={rule} hasHonestLine={false} />
         </VStack>
       </HStack>
     </PageFrame>

@@ -9,7 +9,13 @@ import { DayTable } from "../../src/results/DayTable";
 import { StatsRow } from "../../src/results/StatsRow";
 import { summarize } from "../../src/results/stats";
 import type { DayRecord, EpisodeResult } from "../../src/rollout";
+import { HONEST_LINE } from "../../src/copy";
+import Dashboard from "../../src/pages/Dashboard";
+import { profileFromPersona } from "../../src/state/profile";
 import { About } from "../../src/ui/About";
+
+// The Dashboard test below does not need Remotion or three.js.
+vi.mock("../../src/replay/ReplayPlayer", () => ({ default: () => null }));
 
 afterEach(cleanup);
 
@@ -154,5 +160,29 @@ describe("ChartGrid", () => {
     fireEvent.blur(first);
     expect(screen.queryByText(/Day 58 · Weight/)).toBeNull();
     expect(document.querySelectorAll("[data-crosshair]:not([visibility=hidden])")).toHaveLength(0);
+  });
+
+  it("shows the verbatim honest result line under the legend", () => {
+    themed(<ChartGrid ppo={ppo} rule={rule} />);
+    expect(HONEST_LINE).toBe(
+      "Across 20 evaluation episodes per persona, PPO averages 203.6 reward versus 207.1 for the rule-based baseline (DQN 197.0, random 178.0).",
+    );
+    expect(screen.getByText(HONEST_LINE)).toBeInTheDocument();
+  });
+
+  it("?embed=1 hides How it works but the results still carry the honest line", async () => {
+    themed(
+      <Dashboard
+        embed
+        profile={profileFromPersona("general_wellness")}
+        seed={0}
+        onProfileChange={() => {}}
+        onSeedChange={() => {}}
+        run={{ status: "done", result: { runId: 1, ppo, rule } }}
+        onRun={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("heading", { name: "How it works" })).toBeNull();
+    expect(await screen.findByText(HONEST_LINE)).toBeInTheDocument();
   });
 });
