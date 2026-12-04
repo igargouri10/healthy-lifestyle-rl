@@ -109,4 +109,43 @@ describe("ProfilePanel", () => {
     expect(document.querySelector("canvas")).toBeNull();
     expect(document.querySelector("[data-three-view]")).toBeNull();
   });
+
+  describe("at phone width (480 px and below)", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const stubPhone = (phone: boolean) =>
+      vi.stubGlobal(
+        "matchMedia",
+        (query: string) =>
+          ({
+            matches: phone && query.includes("max-width: 480px"),
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            addListener: () => {},
+            removeListener: () => {},
+            onchange: null,
+            dispatchEvent: () => false,
+          }) as unknown as MediaQueryList,
+      );
+    const span = (label: string) =>
+      (screen.getByRole("group", { name: label }).closest('[style*="grid-column"]') as HTMLElement | null)?.style
+        .gridColumn;
+
+    it("the Sex card (and Age, its row partner) span the full row so Female/Male never truncate", () => {
+      stubPhone(true);
+      setup();
+      expect(span("Sex")).toBe("1 / -1");
+      expect(span("Age")).toBe("1 / -1");
+      expect(span("Height")).toBeUndefined();
+      const sex = screen.getByRole("group", { name: "Sex" });
+      expect(within(sex).getByRole("radio", { name: "Female" })).toBeInTheDocument();
+    });
+
+    it("wider screens keep every card in its own grid cell", () => {
+      stubPhone(false);
+      setup();
+      expect(span("Sex")).toBeUndefined();
+      expect(span("Age")).toBeUndefined();
+    });
+  });
 });
