@@ -4,6 +4,7 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { useTheme } from "@astryxdesign/core/theme";
 import { useMemo, useState } from "react";
+import { HONEST_LINE } from "../copy";
 import type { EpisodeResult } from "../rollout";
 import { type ChartColors, LineChart, METRICS, type MetricKey } from "./LineChart";
 
@@ -19,7 +20,14 @@ function Swatch({ kind, color }: { kind: "line" | "rug"; color: string }) {
   );
 }
 
-export function ChartGrid({ ppo, rule }: { ppo: EpisodeResult; rule: EpisodeResult }) {
+export interface ChartGridProps {
+  ppo: EpisodeResult;
+  rule: EpisodeResult;
+  /** The honest result line under the legend. The video shows it in its own card and turns this off. */
+  hasHonestLine?: boolean;
+}
+
+export function ChartGrid({ ppo, rule, hasHonestLine = true }: ChartGridProps) {
   const { tokens } = useTheme();
   const colors: ChartColors = useMemo(
     () => ({
@@ -62,6 +70,7 @@ export function ChartGrid({ ppo, rule }: { ppo: EpisodeResult; rule: EpisodeResu
           </HStack>
         </HStack>
         <Text type="supporting" color="secondary">Where only blue shows, both policies produced the same value.</Text>
+        {hasHonestLine ? <Text type="supporting" color="secondary">{HONEST_LINE}</Text> : null}
       </VStack>
       <Grid columns={{ minWidth: 300, max: 2 }} gap={4}>
         {METRICS.map((m) => (

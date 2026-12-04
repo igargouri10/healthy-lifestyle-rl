@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VStack } from "@astryxdesign/core/Layout";
+import { DISCLAIMER } from "../copy";
 
 const LONG_TEXT =
   "Simulated personas and a toy transition model built for a reinforcement-learning class project. Nothing here is a recommendation for a real person.";
@@ -16,7 +17,7 @@ export function Disclaimer() {
       <Banner
         status="warning"
         container="section"
-        title="Simulation only — not medical advice."
+        title={DISCLAIMER}
         description={isNarrow ? undefined : LONG_TEXT}
       />
     </VStack>

@@ -31,11 +31,10 @@ export function sceneFrames(id: SceneId, fps: number = VIDEO.fps): { from: numbe
   return { from: Math.round(s.from * fps), durationInFrames: Math.round((s.to - s.from) * fps) };
 }
 
-export const DISCLAIMER = "Simulation only — not medical advice.";
+// The disclaimer and the honest result line live in ../copy, shared with the page.
+export { DISCLAIMER, HONEST_LINE } from "../copy";
 export const TITLE = "Healthy Lifestyle RL";
 export const ONE_LINER = "A PPO agent plans 60 days of lifestyle targets. A safety layer keeps it honest.";
-export const HONEST_LINE =
-  "Across 20 evaluation episodes per persona, PPO averages 203.6 reward versus 207.1 for the rule-based baseline (DQN 197.0, random 178.0).";
 export const LIVE_URL = "https://igargouri10.github.io/healthy-lifestyle-rl/";
 export const GITHUB_URL = "https://github.com/igargouri10/healthy-lifestyle-rl";
 
