@@ -6,9 +6,15 @@
  *
  * - A new result (new runId) seeks to frame 0 and plays once, unless the
  *   viewer prefers reduced motion.
- * - The scrubber follows the player's frame and seeks with dayToFrame.
+ * - The scrubber follows the player's frame. A seek (scrubber or policy
+ *   switch) lands on the day's settled frame (settledFrame): gauges at that
+ *   day's values and, on a safety-clip day, the shield raised.
  * - Switching policy keeps the current day: it seeks to the same day on the
  *   other policy's timeline (their clip holds differ, so frames differ).
+ * - Under prefers-reduced-motion the scene gets reducedMotion: each day shows
+ *   its end state, with no tweens, and a new result does not autoplay.
+ * - If the replay's WebGL context is lost, the scene gets webgl=false and
+ *   draws its 2D stage.
  * - Playback stops on day 60 (it does not jump back to day 1); Play there
  *   starts over.
  * - On phones (<= 640 px) the frame shows the stage alone and the caption and
@@ -29,7 +35,7 @@ import { COMPOSITION_HEIGHT, COMPOSITION_WIDTH, POLICY_LABEL, ReplayScene, type 
 import { CaptionText, GaugeGrid, gaugeValuesOf, type GaugeSizing } from "./ScenePanels";
 import { Scrubber, ScrubberLegend } from "./Scrubber";
 import { replayReducer, type Policy } from "./state";
-import { buildTimeline, dayToFrame, FPS, frameToDay, PAGE_TIMING } from "./timeline";
+import { buildTimeline, FPS, frameToDay, PAGE_TIMING, settledFrame } from "./timeline";
 
 /** The gauges as page components: Astryx tokens instead of composition units. */
 const PAGE_GAUGES: GaugeSizing = {
@@ -68,9 +74,26 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
   const dayRef = useRef(state.day);
   dayRef.current = state.day;
 
+  // The scene's ThreeCanvas has its own GL context. webglcontextlost does not
+  // bubble, so listen in the capture phase on the player's container.
+  const [glLost, setGlLost] = useState(false);
+  useEffect(() => {
+    const node = playerRef.current?.getContainerNode();
+    if (!node) return;
+    const onLost = () => setGlLost(true);
+    node.addEventListener("webglcontextlost", onLost, true);
+    return () => node.removeEventListener("webglcontextlost", onLost, true);
+  }, []);
+
   const inputProps = useMemo<ReplaySceneProps>(
-    () => ({ episodes: { ppo: result.ppo, rule: result.rule }, policy: state.policy, layout }),
-    [result, state.policy, layout],
+    () => ({
+      episodes: { ppo: result.ppo, rule: result.rule },
+      policy: state.policy,
+      layout,
+      reducedMotion: reduced,
+      webgl: !glLost,
+    }),
+    [result, state.policy, layout, reduced, glLost],
   );
 
   // Follow the player: frame -> day for the scrubber; play state for the button.
@@ -119,14 +142,14 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
   const onSwitch = (value: string) => {
     const policy: Policy = value === "rule" ? "rule" : "ppo";
     if (policy === state.policy) return;
-    pendingSeek.current = dayToFrame(timelines[policy], state.day);
+    pendingSeek.current = settledFrame(timelines[policy], PAGE_TIMING, state.day);
     dispatch({ type: "switch", policy });
   };
 
   const seekDay = useCallback(
     (day: number) => {
       dispatch({ type: "seek", day });
-      playerRef.current?.seekTo(dayToFrame(timelineRef.current, day));
+      playerRef.current?.seekTo(settledFrame(timelineRef.current, PAGE_TIMING, day));
     },
     [],
   );

@@ -5,7 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultThemeSlug, themes } from "../../src/astryx-themes";
 import { ReplayScene } from "../../src/replay/ReplayScene";
-import { buildTimeline, dayToFrame, PAGE_TIMING } from "../../src/replay/timeline";
+import { buildTimeline, dayToFrame, PAGE_TIMING, settledFrame } from "../../src/replay/timeline";
 import type { DayRecord, EpisodeResult } from "../../src/rollout";
 
 // jsdom has no WebGL, so the scene takes its 2D path and never mounts ThreeCanvas.
@@ -19,7 +19,7 @@ afterEach(cleanup);
 function rec(i: number, over: Partial<DayRecord> = {}): DayRecord {
   return {
     day: i + 1, action: 5, actionMeaning: "increase sleep target", intervention: false, unsafe: false, clipped: [],
-    reward: 0, weightKg: 80 - i * 0.01, sleepH: 7.2, steps: 8000, adherence: 0.7, recovery: 0.6, calorieTarget: 2000, ...over,
+    reward: 0, weightKg: 80 - i * 0.5, sleepH: 7.2, steps: 8000, adherence: 0.7, recovery: 0.6, calorieTarget: 2000, ...over,
   };
 }
 const ppo: EpisodeResult = {
@@ -30,12 +30,12 @@ const ppo: EpisodeResult = {
 const rule: EpisodeResult = { ...ppo, policy: "rule_based", days: ppo.days.map((d) => ({ ...d, action: 0, intervention: false, clipped: [] })) };
 const tl = buildTimeline(ppo.days, PAGE_TIMING);
 
-function frame(n: number, policy: "ppo" | "rule" = "ppo", layout?: "full" | "stage") {
+function frame(n: number, policy: "ppo" | "rule" = "ppo", layout?: "full" | "stage", extra: { reducedMotion?: boolean } = {}) {
   render(
     <Theme theme={themes[defaultThemeSlug]}>
       <Thumbnail
         component={ReplayScene}
-        inputProps={{ episodes: { ppo, rule }, policy, layout }}
+        inputProps={{ episodes: { ppo, rule }, policy, layout, ...extra }}
         frameToDisplay={n}
         durationInFrames={tl.durationInFrames}
         fps={30}
@@ -73,5 +73,45 @@ describe("ReplayScene (no WebGL)", () => {
     frame(0, "rule");
     expect(screen.getByText("Rule-based")).toBeInTheDocument();
     expect(screen.getByText(/Holds steady/)).toBeInTheDocument();
+  });
+
+  it("a seek lands on a settled frame: the gauges show that day's values, not the previous day's", () => {
+    // Day 5 weighs 78.00 kg, day 4 78.50 kg.
+    frame(settledFrame(tl, PAGE_TIMING, 4));
+    expect(screen.getByText("Day 5 / 60")).toBeInTheDocument();
+    expect(screen.getByText("78.00 kg")).toBeInTheDocument();
+  });
+
+  it("a seek to a safety-clip day shows the raised shield and the blocked token", () => {
+    const f = settledFrame(tl, PAGE_TIMING, 9);
+    frame(f);
+    expect(screen.getByText("Day 10 / 60")).toBeInTheDocument();
+    expect(document.querySelector(".lucide-shield-alert")).not.toBeNull();
+    expect(screen.getByText("− calories")).toBeInTheDocument();
+    expect(screen.getByText("75.50 kg")).toBeInTheDocument();
+  });
+});
+
+describe("ReplayScene with reducedMotion (no tweens)", () => {
+  it("on a day's first frame the gauges already show the day's values and the token rests at the person", () => {
+    frame(dayToFrame(tl, 4), "ppo", "full", { reducedMotion: true });
+    expect(screen.getByText("78.00 kg")).toBeInTheDocument();
+    const token = screen.getByText("+ sleep");
+    expect(token.style.opacity).toBe("1");
+    // The person stands at 0.82 of the 780-unit stage; the token rests 0.08 before it.
+    expect(parseFloat(token.style.left)).toBeCloseTo((0.82 - 0.08) * 780, 3);
+  });
+
+  it("on a clip day's first frame the shield is up and the token rests at it", () => {
+    frame(dayToFrame(tl, 9), "ppo", "full", { reducedMotion: true });
+    expect(document.querySelector(".lucide-shield-alert")).not.toBeNull();
+    const token = screen.getByText("− calories");
+    expect(token.style.opacity).toBe("1");
+    expect(parseFloat(token.style.left)).toBeCloseTo((0.55 - 0.06) * 780, 3);
+  });
+
+  it("without reducedMotion the same first frame still eases from the previous day", () => {
+    frame(dayToFrame(tl, 4));
+    expect(screen.getByText("78.50 kg")).toBeInTheDocument();
   });
 });

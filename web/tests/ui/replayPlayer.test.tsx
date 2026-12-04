@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { forwardRef, useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayRecord, EpisodeResult } from "../../src/rollout";
-import { buildTimeline, dayToFrame, PAGE_TIMING } from "../../src/replay/timeline";
+import { buildTimeline, dayToFrame, PAGE_TIMING, settledFrame } from "../../src/replay/timeline";
 import type { RunResult } from "../../src/state/useRun";
 
 // A stand-in for Remotion's Player: records seeks and lets the test emit
@@ -12,6 +12,7 @@ const fake = vi.hoisted(() => ({
   seekTo: vi.fn(),
   play: vi.fn(),
   frame: 0,
+  container: null as HTMLElement | null,
   props: {} as Record<string, unknown>,
   listeners: {} as Record<string, ((e: { detail: unknown }) => void)[]>,
 }));
@@ -25,6 +26,7 @@ vi.mock("@remotion/player", () => ({
       pause: vi.fn(),
       isPlaying: () => false,
       getCurrentFrame: () => fake.frame,
+      getContainerNode: () => fake.container,
       addEventListener: (name: string, cb: (e: { detail: unknown }) => void) => {
         (fake.listeners[name] ??= []).push(cb);
       },
@@ -72,12 +74,14 @@ const emitFrame = (frame: number) => {
   emit("frameupdate", { frame });
 };
 
-function stubViewport(maxWidth640: boolean) {
+function stubViewport(maxWidth640: boolean, reducedMotion = false) {
   vi.stubGlobal(
     "matchMedia",
     (query: string) =>
       ({
-        matches: maxWidth640 && query.includes("max-width: 640px"),
+        matches:
+          (maxWidth640 && query.includes("max-width: 640px")) ||
+          (reducedMotion && query.includes("prefers-reduced-motion: reduce")),
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},
@@ -94,8 +98,10 @@ beforeEach(() => {
   fake.play.mockClear();
   fake.listeners = {};
   fake.frame = 0;
+  fake.container = document.body.appendChild(document.createElement("div"));
 });
 afterEach(() => {
+  fake.container?.remove();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -120,7 +126,8 @@ describe("ReplayPlayer wiring", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Rule-based" }));
     // Day 10 is frame 130 on the PPO timeline (three clip holds) but 40 on the rule one.
     expect(dayToFrame(ppoTl, 10)).not.toBe(dayToFrame(ruleTl, 10));
-    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ruleTl, 10));
+    // It lands on the day's settled frame, so the gauges show day 11, not day 10.
+    expect(fake.seekTo).toHaveBeenLastCalledWith(settledFrame(ruleTl, PAGE_TIMING, 10));
     expect(screen.getByRole("slider", { name: "Replay day" })).toHaveAttribute("aria-valuenow", "11");
   });
 
@@ -128,12 +135,12 @@ describe("ReplayPlayer wiring", () => {
     render(<ReplayPlayer result={result(1)} />);
     const slider = screen.getByRole("slider", { name: "Replay day" });
     fireEvent.keyDown(slider, { key: "End" });
-    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ppoTl, 59));
+    expect(fake.seekTo).toHaveBeenLastCalledWith(settledFrame(ppoTl, PAGE_TIMING, 59));
     fireEvent.keyDown(slider, { key: "ArrowLeft" });
-    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ppoTl, 58));
+    expect(fake.seekTo).toHaveBeenLastCalledWith(settledFrame(ppoTl, PAGE_TIMING, 58));
     fireEvent.keyDown(slider, { key: "Home" });
     fireEvent.keyDown(slider, { key: "ArrowRight" });
-    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ppoTl, 1));
+    expect(fake.seekTo).toHaveBeenLastCalledWith(settledFrame(ppoTl, PAGE_TIMING, 1));
     expect(slider).toHaveAttribute("aria-valuenow", "2");
   });
 
@@ -180,5 +187,42 @@ describe("ReplayPlayer wiring", () => {
     rerender(<ReplayPlayer result={result(2)} />);
     expect(fake.seekTo).toHaveBeenLastCalledWith(0);
     expect(screen.getByRole("slider", { name: "Replay day" })).toHaveAttribute("aria-valuenow", "1");
+  });
+
+  it("a seek lands on the day's settled frame: last base frame, or shield-up frame on a clip day", () => {
+    render(<ReplayPlayer result={result(1)} />);
+    const slider = screen.getByRole("slider", { name: "Replay day" });
+    fireEvent.keyDown(slider, { key: "ArrowRight" }); // day 2
+    expect(fake.seekTo).toHaveBeenLastCalledWith(dayToFrame(ppoTl, 1) + PAGE_TIMING.framesPerDay - 1);
+    fireEvent.keyDown(slider, { key: "ArrowRight" }); // day 3, a safety clip
+    const clip = settledFrame(ppoTl, PAGE_TIMING, 2);
+    expect(clip).toBeGreaterThan(dayToFrame(ppoTl, 2) + PAGE_TIMING.framesPerDay - 1);
+    expect(clip).toBeLessThan(dayToFrame(ppoTl, 3));
+    expect(fake.seekTo).toHaveBeenLastCalledWith(clip);
+  });
+
+  it("passes reducedMotion=false and webgl=true by default", () => {
+    stubViewport(false);
+    render(<ReplayPlayer result={result(1)} />);
+    const props = fake.props.inputProps as { reducedMotion: boolean; webgl: boolean };
+    expect(props.reducedMotion).toBe(false);
+    expect(props.webgl).toBe(true);
+  });
+
+  it("under prefers-reduced-motion it passes reducedMotion to the scene and does not autoplay", () => {
+    stubViewport(false, true);
+    render(<ReplayPlayer result={result(1)} />);
+    expect((fake.props.inputProps as { reducedMotion: boolean }).reducedMotion).toBe(true);
+    expect(fake.play).not.toHaveBeenCalled();
+  });
+
+  it("losing the replay's WebGL context switches the scene to its 2D stage", () => {
+    render(<ReplayPlayer result={result(1)} />);
+    const canvas = fake.container!.appendChild(document.createElement("canvas"));
+    // webglcontextlost does not bubble; the player listens in the capture phase.
+    act(() => {
+      canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+    });
+    expect((fake.props.inputProps as { webgl: boolean }).webgl).toBe(false);
   });
 });

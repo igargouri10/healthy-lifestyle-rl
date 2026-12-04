@@ -27,7 +27,7 @@ import { useObjectColors } from "../three/colors";
 import { hasWebGL } from "../three/webgl";
 import { CaptionText, Flow, GaugeGrid, RESET, type GaugeSizing, type GaugeValues } from "./ScenePanels";
 import type { Policy } from "./state";
-import { buildTimeline, frameToDay, PAGE_TIMING, type TimelineOptions } from "./timeline";
+import { buildTimeline, frameToDay, PAGE_TIMING, SHIELD_RISE_FRAMES, TOKEN_AT_SHIELD, type TimelineOptions } from "./timeline";
 
 // The frame's caption and gauges, also drawn by the page under a stage-only player.
 export { CaptionText, GaugeGrid, gaugeValuesOf, type GaugeSizing, type GaugeValues } from "./ScenePanels";
@@ -43,6 +43,15 @@ export type ReplaySceneProps = {
   layout?: ReplayLayout;
   /** WebGL pixel ratio. The video scales the frame up and passes its scale so the 3D stage stays sharp. */
   dpr?: number;
+  /**
+   * Page only (the video never sets it): the viewer prefers reduced motion. Each
+   * day then shows its end state with no tweens: gauges at the day's values,
+   * the shield up on a clip day, the token at rest (at the shield if blocked,
+   * else at the person).
+   */
+  reducedMotion?: boolean;
+  /** Page only: false once the replay's WebGL context is lost, which switches the stage to its 2D fallback. */
+  webgl?: boolean;
 };
 
 export type ReplayLayout = "full" | "stage";
@@ -82,9 +91,11 @@ interface FrameState {
   beat: number;
   /** Shield raise, 0 to 1. */
   shieldUp: number;
+  /** Reduced motion: show the day's end state, no tweens. */
+  still: boolean;
 }
 
-function useFrameState(days: DayRecord[], timing: TimelineOptions): FrameState {
+function useFrameState(days: DayRecord[], timing: TimelineOptions, still: boolean): FrameState {
   const frame = useCurrentFrame();
   const timeline = useMemo(() => buildTimeline(days, timing), [days, timing]);
   const dayIndex = frameToDay(timeline, frame);
@@ -92,11 +103,17 @@ function useFrameState(days: DayRecord[], timing: TimelineOptions): FrameState {
   const prev = days[Math.max(0, dayIndex - 1)];
   const local = frame - timeline.startFrame[dayIndex];
   const span = timing.framesPerDay + (day.intervention ? timing.clipHoldFrames : 0);
-  const beat = clamp01(local / timing.framesPerDay);
-  const t = dayIndex === 0 ? 1 : beat;
-  const shieldUp = day.intervention
-    ? interpolate(local, [0, 6, span - 4, span], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
-    : 0;
+  const beat = still ? 1 : clamp01(local / timing.framesPerDay);
+  // Gauges reach the day's values on its last base frame, where seeks land (settledFrame).
+  const t = still || dayIndex === 0 ? 1 : clamp01(local / Math.max(1, timing.framesPerDay - 1));
+  const shieldUp = !day.intervention
+    ? 0
+    : still
+      ? 1
+      : interpolate(local, [0, SHIELD_RISE_FRAMES, span - 4, span], [0, 1, 1, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        });
   return {
     dayIndex,
     day,
@@ -109,19 +126,22 @@ function useFrameState(days: DayRecord[], timing: TimelineOptions): FrameState {
     progress: clamp01(local / span),
     beat,
     shieldUp,
+    still,
   };
 }
 
 /** Token position (stage-width fraction), lift and opacity for this frame. */
-function tokenPose(day: DayRecord, p: number): { x: number; drop: number; tilt: number; opacity: number } | null {
+function tokenPose(day: DayRecord, p: number, still: boolean): { x: number; drop: number; tilt: number; opacity: number } | null {
   if (day.action === 0 && !day.intervention) return null;
+  // Reduced motion: the token rests where its flight ends.
+  if (still) return { x: day.intervention ? SHIELD_X - 0.06 : PERSON_X - 0.08, drop: 0, tilt: 0, opacity: 1 };
   if (!day.intervention) {
     const opacity = p < 0.15 ? p / 0.15 : p > 0.85 ? (1 - p) / 0.15 : 1;
     return { x: lerp(AGENT_X + 0.08, PERSON_X - 0.08, easeInOut(p)), drop: 0, tilt: 0, opacity };
   }
   // Blocked: fly to the shield, bounce back, then fall away.
-  if (p < 0.3) {
-    const u = p / 0.3;
+  if (p < TOKEN_AT_SHIELD) {
+    const u = p / TOKEN_AT_SHIELD;
     return { x: lerp(AGENT_X + 0.08, SHIELD_X - 0.06, easeInOut(u)), drop: 0, tilt: 0, opacity: clamp01(u / 0.3) };
   }
   if (p < 0.42) {
@@ -181,9 +201,18 @@ const CARD: CSSProperties = {
   overflow: "hidden",
 };
 
-export function ReplayScene({ episodes, policy, timing = PAGE_TIMING, layout = "full", dpr }: ReplaySceneProps) {
+export function ReplayScene({
+  episodes,
+  policy,
+  timing = PAGE_TIMING,
+  layout = "full",
+  dpr,
+  reducedMotion = false,
+  webgl = true,
+}: ReplaySceneProps) {
   const days = episodes[policy].days;
-  const f = useFrameState(days, timing);
+  const f = useFrameState(days, timing, reducedMotion);
+  const use3D = webgl && hasWebGL();
   const AgentIcon = policy === "ppo" ? Cpu : ClipboardList;
   const dayText = `Day ${f.dayIndex + 1} / ${days.length}`;
   const frameStyle: CSSProperties = {
@@ -198,7 +227,7 @@ export function ReplayScene({ episodes, policy, timing = PAGE_TIMING, layout = "
     return (
       <AbsoluteFill style={frameStyle}>
         <Place style={{ ...stage, background: "var(--color-background-muted)" }}>
-          {hasWebGL() ? <Stage3D policy={policy} f={f} box={stage} dpr={dpr} /> : <Stage2D policy={policy} f={f} box={stage} />}
+          {use3D ? <Stage3D policy={policy} f={f} box={stage} dpr={dpr} /> : <Stage2D policy={policy} f={f} box={stage} />}
           <Token f={f} box={stage} size={font.token} />
         </Place>
         <Place
@@ -240,7 +269,7 @@ export function ReplayScene({ episodes, policy, timing = PAGE_TIMING, layout = "
           <Flow style={{ marginLeft: "auto", fontSize: font.day, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{dayText}</Flow>
         </Place>
         <Place style={{ ...stage, background: "var(--color-background-muted)" }}>
-          {hasWebGL() ? <Stage3D policy={policy} f={f} box={stage} dpr={dpr} /> : <Stage2D policy={policy} f={f} box={stage} />}
+          {use3D ? <Stage3D policy={policy} f={f} box={stage} dpr={dpr} /> : <Stage2D policy={policy} f={f} box={stage} />}
           <Token f={f} box={stage} size={font.token} />
         </Place>
         <Place
@@ -335,7 +364,7 @@ function Stage2D({ policy, f, box }: { policy: Policy; f: FrameState; box: Box }
 }
 
 function Token({ f, box, size }: { f: FrameState; box: Box; size: number }) {
-  const pose = tokenPose(f.day, f.progress);
+  const pose = tokenPose(f.day, f.progress, f.still);
   if (!pose || pose.opacity <= 0) return null;
   const blocked = f.day.intervention;
   return (
