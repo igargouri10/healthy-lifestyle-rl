@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Grid } from "@astryxdesign/core/Grid";
+import { Grid, GridSpan } from "@astryxdesign/core/Grid";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -16,7 +17,7 @@ import {
   User,
   type LucideIcon,
 } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { GOAL_TYPES, type GoalType, type UserProfile } from "../sim/profiles";
 import { ATTRIBUTE_RANGES, clampProfile, profileFromPersona } from "../state/profile";
 import type { AttributeKind } from "../three/AttributeViews";
@@ -48,6 +49,10 @@ export interface ProfilePanelProps {
 
 export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfilePanelProps) {
   const threeOn = useThreeEnabled();
+  // At 480 px and below the grid has two columns, too narrow for "Female" in the
+  // Sex control. Age and Sex then take a full row each (no hole in the grid).
+  const isPhone = useMediaQuery("(max-width: 480px)");
+  const fullRowOnPhone = (card: ReactNode) => (isPhone ? <GridSpan columns="full">{card}</GridSpan> : card);
   const set = (patch: Partial<UserProfile>) => onChange(clampProfile({ ...profile, ...patch }));
   const setSeed = (n: number) => {
     const { min, max } = ATTRIBUTE_RANGES.seed;
@@ -94,30 +99,34 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
   return (
     // minWidth 140 gives 2 columns at 375 px (327 px of content), 4 on desktop.
     <Grid columns={{ minWidth: 140, max: 4 }} gap={3}>
-      <AttributeCard
-        icon={Calendar}
-        label="Age"
-        valueText={fmtInt.format(profile.age)}
-        object={object("age", Calendar)}
-        control={slider("Age", "age", fmtAge)}
-      />
-      <AttributeCard
-        icon={User}
-        label="Sex"
-        valueText={profile.sexCode === 0 ? "Female" : "Male"}
-        object={object("sex", User)}
-        control={
-          <SegmentedControl
-            label="Sex"
-            layout="fill"
-            value={String(profile.sexCode)}
-            onChange={(v) => set({ sexCode: v === "1" ? 1 : 0 })}
-          >
-            <SegmentedControlItem value="0" label="Female" />
-            <SegmentedControlItem value="1" label="Male" />
-          </SegmentedControl>
-        }
-      />
+      {fullRowOnPhone(
+        <AttributeCard
+          icon={Calendar}
+          label="Age"
+          valueText={fmtInt.format(profile.age)}
+          object={object("age", Calendar)}
+          control={slider("Age", "age", fmtAge)}
+        />,
+      )}
+      {fullRowOnPhone(
+        <AttributeCard
+          icon={User}
+          label="Sex"
+          valueText={profile.sexCode === 0 ? "Female" : "Male"}
+          object={object("sex", User)}
+          control={
+            <SegmentedControl
+              label="Sex"
+              layout="fill"
+              value={String(profile.sexCode)}
+              onChange={(v) => set({ sexCode: v === "1" ? 1 : 0 })}
+            >
+              <SegmentedControlItem value="0" label="Female" />
+              <SegmentedControlItem value="1" label="Male" />
+            </SegmentedControl>
+          }
+        />,
+      )}
       <AttributeCard
         icon={Ruler}
         label="Height"
