@@ -8,7 +8,9 @@ import { ThreeStage } from "../../src/three/ThreeStage";
 import { hasWebGL } from "../../src/three/webgl";
 import { useState } from "react";
 import type { UserProfile } from "../../src/sim/profiles";
-import { ProfilePanel } from "../../src/ui/ProfilePanel";
+import type { EpisodeResult } from "../../src/rollout";
+import { goalMarkers, ProfilePanel, type ProfileResult } from "../../src/ui/ProfilePanel";
+import { trackX, TRACK_HALF } from "../../src/three/poses";
 
 // jsdom has no WebGL: force the icon fallback and never touch three.js.
 vi.mock("../../src/three/webgl", () => ({ hasWebGL: vi.fn(() => false) }));
@@ -32,13 +34,19 @@ const ICON_CLASS: Record<(typeof LABELS)[number], string> = {
   "Scenario #": "lucide-dices",
 };
 
-function setup(goal: Parameters<typeof profileFromPersona>[0] = "general_wellness") {
+function setup(goal: Parameters<typeof profileFromPersona>[0] = "general_wellness", result?: ProfileResult) {
   const onChange = vi.fn();
   const onSeedChange = vi.fn();
   render(
     <Theme theme={themes[defaultThemeSlug]}>
       <ThreeStage>
-        <ProfilePanel profile={profileFromPersona(goal)} seed={7} onChange={onChange} onSeedChange={onSeedChange} />
+        <ProfilePanel
+          profile={profileFromPersona(goal)}
+          seed={7}
+          onChange={onChange}
+          onSeedChange={onSeedChange}
+          result={result}
+        />
       </ThreeStage>
     </Theme>,
   );
@@ -201,6 +209,30 @@ describe("ProfilePanel", () => {
   ] as const)("the Goal card states the %s aim as a weekly weight band", (goal, aim) => {
     setup(goal);
     expect(within(screen.getByRole("group", { name: "Goal" })).getByText(aim)).toBeInTheDocument();
+  });
+
+  describe("result markers on the goal band", () => {
+    // Only startWeightKg and the last day's weightKg matter here.
+    const episode = (start: number, final: number) =>
+      ({ startWeightKg: start, days: Array.from({ length: 60 }, (_, i) => ({ weightKg: i === 59 ? final : start })) }) as unknown as EpisodeResult;
+
+    it("places each policy at its average weekly change, (final - start) / 60 x 7, clamped to the track", () => {
+      const m = goalMarkers({ ppo: episode(80, 77), rule: episode(80, 80.6) });
+      expect(m.ppo).toBeCloseTo(trackX(-0.35));
+      expect(m.rule).toBeCloseTo(trackX(0.07));
+      expect(goalMarkers({ ppo: episode(80, 60), rule: episode(60, 80) })).toEqual({ ppo: -TRACK_HALF, rule: TRACK_HALF });
+    });
+
+    it("shows the legend only with a result", () => {
+      setup("general_wellness");
+      const card = () => screen.getByRole("group", { name: "Goal" });
+      expect(within(card()).queryByText("PPO")).toBeNull();
+      expect(within(card()).queryByText("Rule-based")).toBeNull();
+      cleanup();
+      setup("general_wellness", { ppo: episode(80, 79), rule: episode(80, 79.5) });
+      expect(within(card()).getByText("PPO")).toBeInTheDocument();
+      expect(within(card()).getByText("Rule-based")).toBeInTheDocument();
+    });
   });
 
   it("changing the Weight slider to 90 calls onChange with initialWeightKg 90", () => {

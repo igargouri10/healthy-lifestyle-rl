@@ -24,7 +24,9 @@ import { GOAL_TYPES, type GoalType, type UserProfile } from "../sim/profiles";
 import { ATTRIBUTE_RANGES, clampProfile, profileFromPersona } from "../state/profile";
 import type { AttributeKind } from "../three/AttributeViews";
 import { useThreeEnabled } from "../three/ThreeStage";
-import { aimPhrase } from "../three/poses";
+import type { EpisodeResult } from "../rollout";
+import type { GoalBandMarkers } from "../three/objects/GoalBand";
+import { aimPhrase, trackX, weeklyChangeKg } from "../three/poses";
 import { AttributeCard, ObjectFallback } from "./AttributeCard";
 
 // three.js and the object modules load in their own chunk, only when WebGL is on.
@@ -103,14 +105,58 @@ function NumberField({
   );
 }
 
+/** Both policies' episodes for the current inputs. */
+export interface ProfileResult {
+  ppo: EpisodeResult;
+  rule: EpisodeResult;
+}
+
+/** Average weekly weight change of an episode, (final - start) / days x 7, in kg. */
+function episodeWeeklyChange(ep: EpisodeResult): number {
+  const last = ep.days[ep.days.length - 1];
+  return last ? weeklyChangeKg(ep.startWeightKg, last.weightKg, ep.days.length) : 0;
+}
+
+/** Goal-band marker positions (track units, clamped to the track) for a result. */
+export function goalMarkers(result: ProfileResult): GoalBandMarkers {
+  return { ppo: trackX(episodeWeeklyChange(result.ppo)), rule: trackX(episodeWeeklyChange(result.rule)) };
+}
+
+/** Key for the goal band's markers: a dot per policy in its chart colour. */
+function MarkerLegend() {
+  const item = (color: string, label: string) => (
+    <HStack gap={1} align="center">
+      <VStack
+        width="var(--spacing-2)"
+        height="var(--spacing-2)"
+        style={{ background: color, borderRadius: "var(--radius-full)" }}
+      />
+      <Text type="supporting" color="secondary">
+        {label}
+      </Text>
+    </HStack>
+  );
+  return (
+    <HStack gap={2} align="center" wrap="wrap" aria-label="Markers: each policy's average weekly weight change">
+      {item("var(--color-data-categorical-blue)", "PPO")}
+      {item("var(--color-data-categorical-orange)", "Rule-based")}
+      <Text type="supporting" color="secondary">
+        avg. change a week
+      </Text>
+    </HStack>
+  );
+}
+
 export interface ProfilePanelProps {
   profile: UserProfile;
   seed: number;
   onChange: (profile: UserProfile) => void;
   onSeedChange: (seed: number) => void;
+  /** The last run's result, only while it matches these inputs: draws the goal band's markers. */
+  result?: ProfileResult;
 }
 
-export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfilePanelProps) {
+export function ProfilePanel({ profile, seed, onChange, onSeedChange, result }: ProfilePanelProps) {
   const threeOn = useThreeEnabled();
   // At 480 px and below the grid has two columns, too narrow for "Female" in the
   // Sex control. Age and Sex then take a full row each (no hole in the grid).
@@ -123,10 +169,11 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
   };
   const rollSeed = () => onSeedChange(Math.floor(Math.random() * (ATTRIBUTE_RANGES.seed.max + 1)));
 
+  const markers = result ? goalMarkers(result) : undefined;
   const object = (kind: AttributeKind, icon: LucideIcon) =>
     threeOn ? (
       <Suspense fallback={<ObjectFallback icon={icon} />}>
-        <AttributeView kind={kind} profile={profile} seed={seed} />
+        <AttributeView kind={kind} profile={profile} seed={seed} markers={kind === "goal" ? markers : undefined} />
       </Suspense>
     ) : null;
 
@@ -220,7 +267,12 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
         label="Goal"
         valueText={GOAL_LABELS[profile.goalType]}
         object={object("goal", Target)}
-        caption={<Text type="supporting" color="secondary">{`Aim: ${aimPhrase(profile.goalType)}`}</Text>}
+        caption={
+          <VStack gap={1}>
+            <Text type="supporting" color="secondary">{`Aim: ${aimPhrase(profile.goalType)}`}</Text>
+            {result ? <MarkerLegend /> : null}
+          </VStack>
+        }
         control={
           <Selector
             label="Goal"
