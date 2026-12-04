@@ -37,3 +37,4 @@ optuna_*.db
 # Web app
 web/node_modules/
 web/dist/
+web/video-out/
