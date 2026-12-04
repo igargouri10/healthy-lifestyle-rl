@@ -19,7 +19,7 @@ vi.mock("../../src/three/AttributeViews", () => ({ AttributeView: () => <span da
 
 afterEach(cleanup);
 
-const LABELS = ["Age", "Sex", "Height", "Weight", "Goal", "Daily steps", "Sleep", "Random seed"] as const;
+const LABELS = ["Age", "Sex", "Height", "Weight", "Goal", "Daily steps", "Sleep", "Scenario #"] as const;
 
 const ICON_CLASS: Record<(typeof LABELS)[number], string> = {
   Age: "lucide-calendar",
@@ -29,7 +29,7 @@ const ICON_CLASS: Record<(typeof LABELS)[number], string> = {
   Goal: "lucide-target",
   "Daily steps": "lucide-footprints",
   Sleep: "lucide-moon",
-  "Random seed": "lucide-dices",
+  "Scenario #": "lucide-dices",
 };
 
 function setup(goal: Parameters<typeof profileFromPersona>[0] = "general_wellness") {
@@ -211,9 +211,23 @@ describe("ProfilePanel", () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ initialWeightKg: 90 }));
   });
 
-  it("'Roll a new seed' calls onSeedChange with an integer in 0-999,999", () => {
+  it("the Scenario # card explains the seed in plain words, with an InfoTip", () => {
+    setup();
+    const card = screen.getByRole("group", { name: "Scenario #" });
+    expect(
+      within(card).getByText(
+        "Each number is a different but repeatable run of the simulator's random daily ups and downs. Same number, same days — so you can compare fairly or share a result.",
+      ),
+    ).toBeInTheDocument();
+    const tip = within(card).getByRole("button", { name: "About Scenario #" });
+    fireEvent.click(tip);
+    expect(screen.getAllByText("Also called a random seed.").length).toBeGreaterThan(0);
+    expect(within(card).getByRole("spinbutton", { name: /^Scenario #/ })).toHaveValue("7");
+  });
+
+  it("'Roll a new scenario' calls onSeedChange with an integer in 0-999,999", () => {
     const { onSeedChange } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Roll a new seed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Roll a new scenario" }));
     expect(onSeedChange).toHaveBeenCalledTimes(1);
     const seed = onSeedChange.mock.calls[0][0];
     expect(Number.isInteger(seed)).toBe(true);

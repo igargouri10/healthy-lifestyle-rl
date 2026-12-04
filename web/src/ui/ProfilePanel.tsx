@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Grid, GridSpan } from "@astryxdesign/core/Grid";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { InfoTip } from "@astryxdesign/core/InfoTip";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -36,6 +37,9 @@ export const GOAL_LABELS: Record<GoalType, string> = {
   gradual_management: "Gradual weight management",
   performance_support: "Performance support",
 };
+
+const SCENARIO_HELP =
+  "Each number is a different but repeatable run of the simulator's random daily ups and downs. Same number, same days — so you can compare fairly or share a result.";
 
 const GOAL_OPTIONS = GOAL_TYPES.map((g) => ({ value: g, label: GOAL_LABELS[g] }));
 
@@ -247,13 +251,14 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
       />
       <AttributeCard
         icon={Dices}
-        label="Random seed"
+        label="Scenario #"
+        labelAddon={<InfoTip content="Also called a random seed." label="About Scenario #" size="xsm" />}
         valueText={String(seed)}
         object={object("seed", Dices)}
         control={
           <HStack gap={2} align="end">
             <NumberInput
-              label="Random seed"
+              label="Scenario #"
               isLabelHidden
               isIntegerOnly
               min={ATTRIBUTE_RANGES.seed.min}
@@ -262,9 +267,16 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
               onChange={setSeed}
               width="100%"
             />
-            <Button label="Roll a new seed" icon={<Dices />} isIconOnly tooltip="Roll a new seed" onClick={rollSeed} />
+            <Button
+              label="Roll a new scenario"
+              icon={<Dices />}
+              isIconOnly
+              tooltip="Roll a new scenario"
+              onClick={rollSeed}
+            />
           </HStack>
         }
+        help={<Text type="supporting" color="secondary">{SCENARIO_HELP}</Text>}
       />
     </Grid>
   );

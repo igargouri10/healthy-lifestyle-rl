@@ -158,10 +158,10 @@ function items(profile: UserProfile, seed: number): Item[] {
     )),
     {
       icon: Dices,
-      label: "Random seed",
+      label: "Scenario #",
       valueText: () => String(seed),
       control: () => (
-        <NumberInput label="Random seed" isLabelHidden isIntegerOnly value={seed} onChange={noop} width="100%" />
+        <NumberInput label="Scenario #" isLabelHidden isIntegerOnly value={seed} onChange={noop} width="100%" />
       ),
       object: (p, _s, c) => <Die value={seed} t={p} colors={c} />,
     },
@@ -181,7 +181,7 @@ export function ProfileScene({ profile, seed }: { profile: UserProfile; seed: nu
             <Heading level={2}>Fill in a simulated person</Heading>
             <Text color="secondary">The persona the agent was trained on. These are the exact values the replay uses.</Text>
           </VStack>
-          <Badge variant="info" label={`${GOAL_LABELS[profile.goalType]} persona · seed ${seed}`} />
+          <Badge variant="info" label={`${GOAL_LABELS[profile.goalType]} persona · scenario #${seed}`} />
         </HStack>
       </Reveal>
       <Grid columns={4} gap={3}>
