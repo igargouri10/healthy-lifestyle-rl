@@ -1,6 +1,6 @@
 import { Layout } from "@astryxdesign/core/Layout";
 import { Theme } from "@astryxdesign/core/theme";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultThemeSlug, themes } from "./astryx-themes";
 import Dashboard from "./pages/Dashboard";
 import type { UserProfile } from "./sim/profiles";
@@ -21,13 +21,21 @@ export function App({ params }: { params: AppParams }) {
   // reruns, even while that first run is still in flight.
   const started = useRef(false);
   if (result !== undefined) started.current = true;
+  // The inputs of the latest run requested. useRun drops a stale run's
+  // result, so a result that arrives belongs to these inputs.
+  const requested = useRef<{ profile: UserProfile; seed: number } | null>(null);
   const run = useCallback(
     (p: UserProfile, s: number) => {
       started.current = true;
+      requested.current = { profile: p, seed: s };
       runNow(p, s);
     },
     [runNow],
   );
+  const resultInputs = useMemo(() => (result ? requested.current : null), [result]);
+  // The goal band shows the result's markers only until an input changes.
+  const profileResult =
+    result && resultInputs?.profile === profile && resultInputs.seed === seed ? result : undefined;
 
   // ?autorun=1 runs once, as soon as the model is ready.
   const autoran = useRef(false);
@@ -59,6 +67,7 @@ export function App({ params }: { params: AppParams }) {
               onSeedChange={setSeed}
               run={runState}
               onRun={() => run(profile, seed)}
+              profileResult={profileResult}
             />
           }
         />

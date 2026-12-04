@@ -21,8 +21,10 @@ vi.mock("../../src/pages/Dashboard", () => ({
     onProfileChange: (x: unknown) => void;
     onSeedChange: (n: number) => void;
     onRun: () => void;
+    profileResult?: unknown;
   }) => (
     <>
+      <output>{p.profileResult ? "markers" : "no markers"}</output>
       <button onClick={() => p.onProfileChange({ ...p.profile, age: p.profile.age + 1 })}>older</button>
       <button onClick={() => p.onSeedChange(p.seed + 1)}>next seed</button>
       <button onClick={p.onRun}>run</button>
@@ -102,5 +104,26 @@ describe("App runs", () => {
     fireEvent.click(screen.getByText("next seed"));
     act(() => vi.advanceTimersByTime(300));
     expect(runState.run).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes the result to the profile panel only while the inputs match the run that made it", () => {
+    runState.status = "ready";
+    const { rerender } = render(<App params={base} />);
+    expect(screen.getByRole("status")).toHaveTextContent("no markers");
+    fireEvent.click(screen.getByText("run"));
+    runState.status = "done";
+    runState.result = { runId: 1 };
+    rerender(<App params={base} />);
+    expect(screen.getByRole("status")).toHaveTextContent("markers");
+    expect(screen.getByRole("status")).not.toHaveTextContent("no markers");
+    // An input change hides the markers until the rerun's result arrives.
+    fireEvent.click(screen.getByText("older"));
+    expect(screen.getByRole("status")).toHaveTextContent("no markers");
+    act(() => vi.advanceTimersByTime(300));
+    expect(runState.run).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent("no markers");
+    runState.result = { runId: 2 };
+    rerender(<App params={base} />);
+    expect(screen.getByRole("status")).not.toHaveTextContent("no markers");
   });
 });
