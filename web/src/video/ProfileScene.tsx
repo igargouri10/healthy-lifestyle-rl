@@ -2,7 +2,7 @@
  * Profile scene (4-14 s): the eight attribute cards of the live page, filled
  * in one after another with the video persona's real values. Each card lights
  * up on its turn, its slider runs to the value and its 3D object animates in
- * (calendar flip, ruler growth, needle swing, arrow landing, ...). Every value
+ * (calendar flip, ruler growth, needle swing, goal band growing, ...). Every value
  * is a function of the frame; the 3D objects render through @remotion/three.
  */
 import { Badge } from "@astryxdesign/core/Badge";
@@ -20,6 +20,7 @@ import type { ReactNode } from "react";
 import { spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { UserProfile } from "../sim/profiles";
 import { ATTRIBUTE_RANGES } from "../state/profile";
+import { bandExtent } from "../three/poses";
 import { useObjectColors, type ObjectColors } from "../three/colors";
 import { Calendar } from "../three/objects/Calendar";
 import { Die } from "../three/objects/Die";
@@ -28,7 +29,7 @@ import { Footprints } from "../three/objects/Footprints";
 import { HeightRuler } from "../three/objects/HeightRuler";
 import { MoonSky } from "../three/objects/MoonSky";
 import { Scale } from "../three/objects/Scale";
-import { Target } from "../three/objects/Target";
+import { GoalBand } from "../three/objects/GoalBand";
 import { hasWebGL } from "../three/webgl";
 import { AttributeCard } from "../ui/AttributeCard";
 import { GOAL_LABELS } from "../ui/ProfilePanel";
@@ -143,7 +144,11 @@ function items(profile: UserProfile, seed: number): Item[] {
           onChange={noop}
         />
       ),
-      object: (p, _s, c) => <Target value={profile.goalType} t={p} colors={c} />,
+      object: (p, _s, c) => {
+        // The band grows out from 0 kg/week to the goal's extent.
+        const [lo, hi] = bandExtent(profile.goalType);
+        return <GoalBand lo={lo * p} hi={hi * p} colors={c} />;
+      },
     },
     sliderItem(profile, "activityBaselineSteps", FootprintsIcon, "Daily steps", (v) => fmtInt.format(v), (v, _p, s, c) => (
       <Footprints value={v} t={s} colors={c} />

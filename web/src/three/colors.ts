@@ -11,16 +11,18 @@ export interface ObjectColors {
   surface: string;
   /** Floor and other quiet backgrounds. */
   muted: string;
-  /** Primary ink: numbers, pips, ruler ticks, arrow shaft. */
+  /** Primary ink: numbers, pips, ruler ticks, goal-band centre tick. */
   ink: string;
   /** Thin lines: floor grid, scale base. */
   line: string;
-  /** Mockup accent a (figures, footprints, fletching). */
+  /** Mockup accent a (figures, footprints, PPO marker). */
   blue: string;
-  /** Mockup accent b (calendar binding, target rings, needle). */
+  /** Mockup accent b (calendar binding, rule-based marker). */
   orange: string;
   /** Mockup accent c (person). */
   green: string;
+  /** Success: the goal band. */
+  success: string;
   /** Mockup accent d (ruler). */
   yellow: string;
   /** Scale needle (mockup's red needle). */
@@ -55,6 +57,7 @@ export function objectColorsFrom(tokens: Record<string, string>): ObjectColors {
     blue: tokens["--color-data-categorical-blue"],
     orange: tokens["--color-data-categorical-orange"],
     green: tokens["--color-data-categorical-green"],
+    success: tokens["--color-success"],
     yellow: tokens["--color-data-yellow-3"],
     red: tokens["--color-data-categorical-red"],
     brown: tokens["--color-data-categorical-brown"],
