@@ -5,12 +5,13 @@
  * through a drei <View> into the shared canvas.
  */
 import { PerspectiveCamera, View } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { invalidate, useFrame } from "@react-three/fiber";
 import type { PerspectiveCamera as ThreePerspectiveCamera } from "three";
 import { useRef, type ReactNode } from "react";
 import type { UserProfile } from "../sim/profiles";
 import { useObjectColors, type ObjectColors } from "./colors";
 import { stepPace } from "./poses";
+import { useRedraw } from "./redraw";
 import { useChange, useClock, useSmoothed } from "./useSmoothed";
 import { Calendar } from "./objects/Calendar";
 import { Die } from "./objects/Die";
@@ -30,30 +31,36 @@ interface LiveProps {
 }
 
 function AgeObject({ profile, colors }: LiveProps) {
+  useRedraw();
   const { t, previous } = useChange(profile.age, 0.45);
   // The number changes while the page is edge-on, as in the mockup.
   return <Calendar value={t < 0.5 ? previous : profile.age} t={t} colors={colors} />;
 }
 
 function SexObject({ profile, colors }: LiveProps) {
+  useRedraw();
   const female = useSmoothed(profile.sexCode === 0 ? 1 : 0, { stiffness: 90 });
   return <Figures value={female} colors={colors} />;
 }
 
 function HeightObject({ profile, colors }: LiveProps) {
+  useRedraw();
   return <HeightRuler value={useSmoothed(profile.heightCm)} colors={colors} />;
 }
 
 function WeightObject({ profile, colors }: LiveProps) {
+  useRedraw();
   return <Scale value={useSmoothed(profile.initialWeightKg, { stiffness: 140 })} colors={colors} />;
 }
 
 function GoalObject({ profile, colors }: LiveProps) {
+  useRedraw();
   const { t } = useChange(profile.goalType, 0.5);
   return <Target value={profile.goalType} t={t} colors={colors} />;
 }
 
 function StepsObject({ profile, colors }: LiveProps) {
+  useRedraw();
   const clock = useClock();
   const pace = stepPace(profile.activityBaselineSteps);
   // Integrate the stride phase so a pace change speeds the prints up without
@@ -65,10 +72,12 @@ function StepsObject({ profile, colors }: LiveProps) {
 }
 
 function SleepObject({ profile, colors }: LiveProps) {
+  useRedraw();
   return <MoonSky value={useSmoothed(profile.sleepBaselineH)} colors={colors} />;
 }
 
 function SeedObject({ seed, colors }: LiveProps) {
+  useRedraw();
   const { t } = useChange(seed, 0.8);
   return <Die value={seed} t={t} colors={colors} />;
 }
@@ -98,7 +107,11 @@ function FitCamera() {
     const cam = camera as ThreePerspectiveCamera;
     const k = 2 * Math.tan((cam.fov * Math.PI) / 360);
     const z = Math.max(FIT_H / k, FIT_W / (k * cam.aspect));
-    if (Math.abs(cam.position.z - z) > 1e-3) cam.position.z = z;
+    if (Math.abs(cam.position.z - z) > 1e-3) {
+      cam.position.z = z;
+      // The canvas draws on demand: ask for one more frame with the new camera.
+      invalidate();
+    }
   });
   return null;
 }
