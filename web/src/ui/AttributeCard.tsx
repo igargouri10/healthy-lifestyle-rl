@@ -15,6 +15,12 @@ export interface AttributeCardProps {
   control: ReactNode;
   /** The 3D view. When null (no WebGL, or the context was lost) the card shows its icon. */
   object: ReactNode | null;
+  /** Shown next to the label, e.g. an InfoTip. */
+  labelAddon?: ReactNode;
+  /** Text under the 3D view. */
+  caption?: ReactNode;
+  /** Help text under the control. */
+  help?: ReactNode;
 }
 
 /** The icon shown in place of a 3D view, larger than the header icon. */
@@ -22,7 +28,7 @@ export function ObjectFallback({ icon }: { icon: LucideIcon }) {
   return <Icon icon={icon} size="lg" color="secondary" />;
 }
 
-export function AttributeCard({ icon, label, valueText, control, object }: AttributeCardProps) {
+export function AttributeCard({ icon, label, valueText, control, object, labelAddon, caption, help }: AttributeCardProps) {
   return (
     <Card padding={3}>
       <VStack gap={2} role="group" aria-label={label}>
@@ -32,6 +38,7 @@ export function AttributeCard({ icon, label, valueText, control, object }: Attri
             <Text type="label" weight="bold" color="secondary">
               {label}
             </Text>
+            {labelAddon}
           </HStack>
           <Text weight="semibold" hasTabularNumbers>
             {valueText}
@@ -40,7 +47,9 @@ export function AttributeCard({ icon, label, valueText, control, object }: Attri
         <VStack role="img" aria-label={`${label} illustration`} height={SCENE_HEIGHT} hAlign="center" vAlign="center">
           {object ?? <ObjectFallback icon={icon} />}
         </VStack>
+        {caption}
         {control}
+        {help}
       </VStack>
     </Card>
   );

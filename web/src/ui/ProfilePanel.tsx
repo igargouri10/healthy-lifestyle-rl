@@ -6,6 +6,7 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Slider } from "@astryxdesign/core/Slider";
+import { Text } from "@astryxdesign/core/Text";
 import {
   Calendar,
   Dices,
@@ -22,6 +23,7 @@ import { GOAL_TYPES, type GoalType, type UserProfile } from "../sim/profiles";
 import { ATTRIBUTE_RANGES, clampProfile, profileFromPersona } from "../state/profile";
 import type { AttributeKind } from "../three/AttributeViews";
 import { useThreeEnabled } from "../three/ThreeStage";
+import { aimPhrase } from "../three/poses";
 import { AttributeCard, ObjectFallback } from "./AttributeCard";
 
 // three.js and the object modules load in their own chunk, only when WebGL is on.
@@ -146,6 +148,7 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
         label="Goal"
         valueText={GOAL_LABELS[profile.goalType]}
         object={object("goal", Target)}
+        caption={<Text type="supporting" color="secondary">{`Aim: ${aimPhrase(profile.goalType)}`}</Text>}
         control={
           <Selector
             label="Goal"

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  arrowTarget, calendarFlip, dieFace, figureTurn, gaugeRing, heartScale,
-  moonHeight, needleAngle, personHeight, stepPace,
+  aimPhrase, bandExtent, calendarFlip, dieFace, figureTurn, gaugeRing, heartScale,
+  moonHeight, needleAngle, personHeight, stepPace, TRACK_HALF, trackX, weeklyChangeKg,
 } from "../../src/three/poses";
-import { GOAL_TYPES } from "../../src/sim/profiles";
 
 const deg = (d: number) => (d * Math.PI) / 180;
 
@@ -67,12 +66,51 @@ describe("linear mappings", () => {
   });
 });
 
-describe("arrowTarget", () => {
-  it("returns 5 distinct points inside the disc, maintenance at centre", () => {
-    const pts = GOAL_TYPES.map((g) => arrowTarget(g));
-    expect(new Set(pts.map((p) => p.join(","))).size).toBe(5);
-    for (const [x, y] of pts) expect(Math.hypot(x, y)).toBeLessThanOrEqual(0.6);
-    expect(arrowTarget("maintenance")).toEqual([0, 0]);
+describe("bandExtent", () => {
+  // Track: -0.5 to +0.5 kg/week mapped onto -TRACK_HALF to +TRACK_HALF.
+  const u = (kg: number) => (kg / 0.5) * TRACK_HALF;
+  it.each([
+    ["maintenance", -0.1, 0.1],
+    ["general_wellness", -0.2, 0.2],
+    ["activity_consistency", -0.3, 0.3],
+    ["gradual_management", -0.4, -0.05],
+    ["performance_support", -0.1, 0.2],
+  ] as const)("%s maps its weekly band onto the track", (goal, lo, hi) => {
+    const [a, b] = bandExtent(goal);
+    expect(a).toBeCloseTo(u(lo));
+    expect(b).toBeCloseTo(u(hi));
+    expect(a).toBeLessThan(b);
+    expect(a).toBeGreaterThanOrEqual(-TRACK_HALF);
+    expect(b).toBeLessThanOrEqual(TRACK_HALF);
+  });
+});
+
+describe("trackX", () => {
+  it("maps kg/week onto the track, 0 at the centre, clamped at the ends", () => {
+    expect(trackX(0)).toBe(0);
+    expect(trackX(0.5)).toBeCloseTo(TRACK_HALF);
+    expect(trackX(-0.25)).toBeCloseTo(-TRACK_HALF / 2);
+    expect(trackX(3)).toBeCloseTo(TRACK_HALF);
+    expect(trackX(-3)).toBeCloseTo(-TRACK_HALF);
+  });
+});
+
+describe("weeklyChangeKg", () => {
+  it("is (final - start) / 60 x 7", () => {
+    expect(weeklyChangeKg(80, 77)).toBeCloseTo(-0.35);
+    expect(weeklyChangeKg(70, 70)).toBe(0);
+  });
+});
+
+describe("aimPhrase", () => {
+  it.each([
+    ["maintenance", "keep weight within ±0.1 kg a week"],
+    ["general_wellness", "keep weight within ±0.2 kg a week"],
+    ["activity_consistency", "keep weight within ±0.3 kg a week"],
+    ["gradual_management", "lose 0.05–0.4 kg a week"],
+    ["performance_support", "change −0.1 to +0.2 kg a week"],
+  ] as const)("%s reads %s", (goal, phrase) => {
+    expect(aimPhrase(goal)).toBe(phrase);
   });
 });
 

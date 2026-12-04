@@ -10,17 +10,17 @@ import type { PerspectiveCamera as ThreePerspectiveCamera } from "three";
 import { useRef, type ReactNode } from "react";
 import type { UserProfile } from "../sim/profiles";
 import { useObjectColors, type ObjectColors } from "./colors";
-import { stepPace } from "./poses";
+import { bandExtent, stepPace } from "./poses";
 import { useRedraw } from "./redraw";
 import { useChange, useClock, useSmoothed } from "./useSmoothed";
 import { Calendar } from "./objects/Calendar";
 import { Die } from "./objects/Die";
 import { Figures } from "./objects/Figures";
 import { Footprints } from "./objects/Footprints";
+import { GoalBand, type GoalBandMarkers } from "./objects/GoalBand";
 import { HeightRuler } from "./objects/HeightRuler";
 import { MoonSky } from "./objects/MoonSky";
 import { Scale } from "./objects/Scale";
-import { Target } from "./objects/Target";
 
 export type AttributeKind = "age" | "sex" | "height" | "weight" | "goal" | "steps" | "sleep" | "seed";
 
@@ -28,6 +28,8 @@ interface LiveProps {
   profile: UserProfile;
   seed: number;
   colors: ObjectColors;
+  /** Goal band only: where each policy ended up, after a run on these inputs. */
+  markers?: GoalBandMarkers;
 }
 
 function AgeObject({ profile, colors }: LiveProps) {
@@ -53,10 +55,11 @@ function WeightObject({ profile, colors }: LiveProps) {
   return <Scale value={useSmoothed(profile.initialWeightKg, { stiffness: 140 })} colors={colors} />;
 }
 
-function GoalObject({ profile, colors }: LiveProps) {
+function GoalObject({ profile, colors, markers }: LiveProps) {
   useRedraw();
-  const { t } = useChange(profile.goalType, 0.5);
-  return <Target value={profile.goalType} t={t} colors={colors} />;
+  // The band slides and resizes on a goal change: both ends spring.
+  const [lo, hi] = bandExtent(profile.goalType);
+  return <GoalBand lo={useSmoothed(lo)} hi={useSmoothed(hi)} markers={markers} colors={colors} />;
 }
 
 function StepsObject({ profile, colors }: LiveProps) {
@@ -116,7 +119,17 @@ function FitCamera() {
   return null;
 }
 
-export function AttributeView({ kind, profile, seed }: { kind: AttributeKind; profile: UserProfile; seed: number }) {
+export function AttributeView({
+  kind,
+  profile,
+  seed,
+  markers,
+}: {
+  kind: AttributeKind;
+  profile: UserProfile;
+  seed: number;
+  markers?: GoalBandMarkers;
+}) {
   const colors = useObjectColors();
   const Live = OBJECTS[kind];
   return (
@@ -125,7 +138,7 @@ export function AttributeView({ kind, profile, seed }: { kind: AttributeKind; pr
       <FitCamera />
       <ambientLight intensity={1.4} />
       <directionalLight position={[2, 4, 5]} intensity={2.2} />
-      <Live profile={profile} seed={seed} colors={colors} />
+      <Live profile={profile} seed={seed} colors={colors} markers={markers} />
     </View>
   );
 }

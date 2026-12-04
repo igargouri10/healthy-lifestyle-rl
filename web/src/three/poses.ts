@@ -6,6 +6,7 @@
  */
 import { clip } from "../sim/numeric";
 import type { GoalType } from "../sim/profiles";
+import { GOAL_WEIGHT_RANGE } from "../sim/rewards";
 import { ATTRIBUTE_RANGES } from "../state/profile";
 
 const lerp = (a: number, b: number, t: number): number => a * (1 - t) + b * t;
@@ -43,17 +44,38 @@ export function needleAngle(weightKg: number): number {
   return mapRange(weightKg, min, max, -lim, lim);
 }
 
-/** Distinct offsets inside the unit target disc, magnitude <= 0.6. */
-const ARROW_TARGETS: Record<GoalType, [number, number]> = {
-  maintenance: [0, 0],
-  general_wellness: [0.3, 0.3],
-  activity_consistency: [-0.3, 0.3],
-  gradual_management: [-0.3, -0.3],
-  performance_support: [0.3, -0.3],
-};
+/** Weekly weight change the goal band's track spans: -0.5 to +0.5 kg/week. */
+const TRACK_KG = 0.5;
+/** Half the track's length in scene units (the track runs -TRACK_HALF to +TRACK_HALF). */
+export const TRACK_HALF = 1.3;
 
-export function arrowTarget(goal: GoalType): [number, number] {
-  return [...ARROW_TARGETS[goal]];
+/** Track position of a weekly weight change (kg/week), clamped to the track's ends. */
+export function trackX(kgPerWeek: number): number {
+  return mapRange(kgPerWeek, -TRACK_KG, TRACK_KG, -TRACK_HALF, TRACK_HALF);
+}
+
+/** The goal's weekly weight band (GOAL_WEIGHT_RANGE) as [lo, hi] on the track. */
+export function bandExtent(goal: GoalType): [number, number] {
+  const [lo, hi] = GOAL_WEIGHT_RANGE[goal];
+  return [trackX(lo), trackX(hi)];
+}
+
+/** Average weekly weight change over an episode: (final - start) / days x 7. */
+export function weeklyChangeKg(startKg: number, finalKg: number, days = 60): number {
+  return ((finalKg - startKg) / days) * 7;
+}
+
+const fmtKgWeek = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const MINUS = "\u2212";
+const signed = (v: number) => (v < 0 ? `${MINUS}${fmtKgWeek.format(-v)}` : `+${fmtKgWeek.format(v)}`);
+
+/** Plain-language aim for a goal, read from its weekly band. */
+export function aimPhrase(goal: GoalType): string {
+  const [lo, hi] = GOAL_WEIGHT_RANGE[goal];
+  if (lo === -hi) return `keep weight within ±${fmtKgWeek.format(hi)} kg a week`;
+  if (hi <= 0) return `lose ${fmtKgWeek.format(-hi)}–${fmtKgWeek.format(-lo)} kg a week`;
+  if (lo >= 0) return `gain ${fmtKgWeek.format(lo)}–${fmtKgWeek.format(hi)} kg a week`;
+  return `change ${signed(lo)} to ${signed(hi)} kg a week`;
 }
 
 /** Footprint cycle seconds: 3.6 s at 2,000 steps to 0.8 s at 14,000. */

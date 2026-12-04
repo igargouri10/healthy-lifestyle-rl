@@ -76,6 +76,15 @@ describe("ProfilePanel", () => {
     );
   });
 
+  it.each([
+    ["maintenance", "Aim: keep weight within ±0.1 kg a week"],
+    ["gradual_management", "Aim: lose 0.05–0.4 kg a week"],
+    ["performance_support", "Aim: change −0.1 to +0.2 kg a week"],
+  ] as const)("the Goal card states the %s aim as a weekly weight band", (goal, aim) => {
+    setup(goal);
+    expect(within(screen.getByRole("group", { name: "Goal" })).getByText(aim)).toBeInTheDocument();
+  });
+
   it("changing the Weight slider to 90 calls onChange with initialWeightKg 90", () => {
     // activity_consistency starts at 85 kg; PageUp moves 10 steps of 0.5 kg.
     const { onChange } = setup("activity_consistency");
