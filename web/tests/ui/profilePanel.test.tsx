@@ -65,6 +65,17 @@ describe("ProfilePanel", () => {
     ]);
   });
 
+  it("choosing a goal fills in that persona's values", () => {
+    const { onChange } = setup("general_wellness");
+    const card = screen.getByRole("group", { name: "Goal" });
+    fireEvent.click(within(card).getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Activity consistency" }));
+    expect(onChange).toHaveBeenLastCalledWith(profileFromPersona("activity_consistency"));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ age: 42, sexCode: 1, heightCm: 182, initialWeightKg: 85, activityBaselineSteps: 4500 }),
+    );
+  });
+
   it("changing the Weight slider to 90 calls onChange with initialWeightKg 90", () => {
     // activity_consistency starts at 85 kg; PageUp moves 10 steps of 0.5 kg.
     const { onChange } = setup("activity_consistency");

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { GOAL_TYPES, type GoalType, type UserProfile } from "../sim/profiles";
-import { ATTRIBUTE_RANGES, clampProfile } from "../state/profile";
+import { ATTRIBUTE_RANGES, clampProfile, profileFromPersona } from "../state/profile";
 import type { AttributeKind } from "../three/AttributeViews";
 import { useThreeEnabled } from "../three/ThreeStage";
 import { AttributeCard, ObjectFallback } from "./AttributeCard";
@@ -145,7 +145,8 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
             options={GOAL_OPTIONS}
             value={profile.goalType}
             onChange={(v) => {
-              if (v && (GOAL_TYPES as readonly string[]).includes(v)) set({ goalType: v as GoalType });
+              // A goal is a persona: choosing one fills in all of its values, as ?goal= does.
+              if (v && (GOAL_TYPES as readonly string[]).includes(v)) onChange(profileFromPersona(v as GoalType));
             }}
           />
         }
