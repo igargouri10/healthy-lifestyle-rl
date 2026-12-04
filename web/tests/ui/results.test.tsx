@@ -9,6 +9,8 @@ import { DayTable } from "../../src/results/DayTable";
 import { StatsRow } from "../../src/results/StatsRow";
 import { summarize } from "../../src/results/stats";
 import type { DayRecord, EpisodeResult } from "../../src/rollout";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { HONEST_LINE } from "../../src/copy";
 import Dashboard from "../../src/pages/Dashboard";
 import { profileFromPersona } from "../../src/state/profile";
@@ -184,5 +186,11 @@ describe("ChartGrid", () => {
     );
     expect(screen.queryByRole("heading", { name: "How it works" })).toBeNull();
     expect(await screen.findByText(HONEST_LINE)).toBeInTheDocument();
+  });
+
+  it("Dashboard loads the results region lazily (no static import of src/results)", () => {
+    const src = readFileSync(resolve(__dirname, "../../src/pages/Dashboard.tsx"), "utf8");
+    expect(src).not.toMatch(/^import[^;]*from "\.\.\/results\//m);
+    expect(src).toContain('lazy(() => import("../results/Results"))');
   });
 });
