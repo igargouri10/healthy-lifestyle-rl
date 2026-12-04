@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Grid, GridSpan } from "@astryxdesign/core/Grid";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { HStack } from "@astryxdesign/core/Layout";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -18,7 +18,7 @@ import {
   User,
   type LucideIcon,
 } from "lucide-react";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { GOAL_TYPES, type GoalType, type UserProfile } from "../sim/profiles";
 import { ATTRIBUTE_RANGES, clampProfile, profileFromPersona } from "../state/profile";
 import type { AttributeKind } from "../three/AttributeViews";
@@ -41,6 +41,63 @@ const GOAL_OPTIONS = GOAL_TYPES.map((g) => ({ value: g, label: GOAL_LABELS[g] })
 
 const fmtInt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const fmtKg = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
+type SliderKey = "age" | "heightCm" | "initialWeightKg" | "activityBaselineSteps" | "sleepBaselineH";
+
+/** True when typed text reads as a number (grouping commas allowed). */
+function isNumberText(text: string): boolean {
+  const t = text.replace(/,/g, "").trim();
+  return t !== "" && Number.isFinite(Number(t));
+}
+
+/**
+ * Number field paired with a slider: typing and -/+ steppers that move by the
+ * attribute's step. A valid entry commits on blur or Enter and the caller
+ * clamps and snaps it (clampProfile). An empty or unreadable entry reverts to
+ * the last valid value: NumberInput would keep the rejected draft, so the
+ * field is remounted, which shows the committed value again.
+ */
+function NumberField({
+  label,
+  units,
+  value,
+  range,
+  formatValue,
+  onChange,
+}: {
+  label: string;
+  units: string;
+  value: number;
+  range: { min: number; max: number; step: number };
+  formatValue: (v: number) => string;
+  onChange: (v: number) => void;
+}) {
+  const [resets, setResets] = useState(0);
+  const revertIfInvalid = (text: string) => {
+    if (!isNumberText(text)) setResets((n) => n + 1);
+  };
+  return (
+    <NumberInput
+      key={resets}
+      label={label}
+      isLabelHidden
+      units={units}
+      value={value}
+      min={range.min}
+      max={range.max}
+      step={range.step}
+      hasNumberSteppers
+      isWheelEnabled={false}
+      formatValue={formatValue}
+      onChange={onChange}
+      onBlur={(e) => revertIfInvalid(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") revertIfInvalid(e.currentTarget.value);
+      }}
+      width="100%"
+    />
+  );
+}
 
 export interface ProfilePanelProps {
   profile: UserProfile;
@@ -71,24 +128,35 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
 
   const slider = (
     label: string,
-    key: "age" | "heightCm" | "initialWeightKg" | "activityBaselineSteps" | "sleepBaselineH",
+    key: SliderKey,
     formatValue: (v: number) => string,
+    field: { label: string; units: string; format: (v: number) => string },
   ) => {
     const { min, max, step } = ATTRIBUTE_RANGES[key];
     return (
-      <Slider
-        label={label}
-        isLabelHidden
-        value={profile[key]}
-        min={min}
-        max={max}
-        step={step}
-        // The card header already shows the value; the formatter still gives
-        // the thumb its aria-valuetext with units.
-        valueDisplay="none"
-        formatValue={formatValue}
-        onChange={(v: number) => set({ [key]: v })}
-      />
+      <VStack gap={2}>
+        <Slider
+          label={label}
+          isLabelHidden
+          value={profile[key]}
+          min={min}
+          max={max}
+          step={step}
+          // The card header already shows the value; the formatter still gives
+          // the thumb its aria-valuetext with units.
+          valueDisplay="none"
+          formatValue={formatValue}
+          onChange={(v: number) => set({ [key]: v })}
+        />
+        <NumberField
+          label={field.label}
+          units={field.units}
+          value={profile[key]}
+          range={ATTRIBUTE_RANGES[key]}
+          formatValue={field.format}
+          onChange={(v) => set({ [key]: v })}
+        />
+      </VStack>
     );
   };
 
@@ -107,7 +175,7 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
           label="Age"
           valueText={fmtInt.format(profile.age)}
           object={object("age", Calendar)}
-          control={slider("Age", "age", fmtAge)}
+          control={slider("Age", "age", fmtAge, { label: "Age in years", units: "years", format: fmtInt.format })}
         />,
       )}
       {fullRowOnPhone(
@@ -134,14 +202,14 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
         label="Height"
         valueText={fmtHeight(profile.heightCm)}
         object={object("height", Ruler)}
-        control={slider("Height", "heightCm", fmtHeight)}
+        control={slider("Height", "heightCm", fmtHeight, { label: "Height in cm", units: "cm", format: fmtInt.format })}
       />
       <AttributeCard
         icon={Scale}
         label="Weight"
         valueText={fmtWeight(profile.initialWeightKg)}
         object={object("weight", Scale)}
-        control={slider("Weight", "initialWeightKg", fmtWeight)}
+        control={slider("Weight", "initialWeightKg", fmtWeight, { label: "Weight in kg", units: "kg", format: fmtKg.format })}
       />
       <AttributeCard
         icon={Target}
@@ -168,14 +236,14 @@ export function ProfilePanel({ profile, seed, onChange, onSeedChange }: ProfileP
         label="Daily steps"
         valueText={fmtInt.format(profile.activityBaselineSteps)}
         object={object("steps", Footprints)}
-        control={slider("Daily steps", "activityBaselineSteps", fmtSteps)}
+        control={slider("Daily steps", "activityBaselineSteps", fmtSteps, { label: "Daily steps", units: "steps", format: fmtInt.format })}
       />
       <AttributeCard
         icon={Moon}
         label="Sleep"
         valueText={fmtSleep(profile.sleepBaselineH)}
         object={object("sleep", Moon)}
-        control={slider("Sleep", "sleepBaselineH", fmtSleep)}
+        control={slider("Sleep", "sleepBaselineH", fmtSleep, { label: "Sleep in hours", units: "h", format: (v) => v.toFixed(1) })}
       />
       <AttributeCard
         icon={Dices}
