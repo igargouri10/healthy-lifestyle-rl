@@ -4,6 +4,7 @@ import type { UserProfile } from "../sim/profiles";
 import { Masthead } from "../ui/Masthead";
 import { ProfilePanel } from "../ui/ProfilePanel";
 import { About } from "../ui/About";
+import { Intro } from "../ui/Intro";
 import { RunPanel, type RunPanelProps } from "../ui/RunPanel";
 
 // Stats, charts and the table render only after a run: keep them out of the entry chunk.
@@ -26,6 +27,7 @@ export default function Dashboard({ embed, profile, seed, onProfileChange, onSee
     <LayoutContent role="main" padding={6}>
       <VStack gap={6}>
         {embed ? null : <Masthead />}
+        <Intro />
         <VStack gap={6} data-region="profile">
           <ProfilePanel profile={profile} seed={seed} onChange={onProfileChange} onSeedChange={onSeedChange} />
         </VStack>
