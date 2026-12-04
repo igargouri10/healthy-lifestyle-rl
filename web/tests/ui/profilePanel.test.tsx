@@ -6,6 +6,8 @@ import { defaultThemeSlug, themes } from "../../src/astryx-themes";
 import { profileFromPersona } from "../../src/state/profile";
 import { ThreeStage } from "../../src/three/ThreeStage";
 import { hasWebGL } from "../../src/three/webgl";
+import { useState } from "react";
+import type { UserProfile } from "../../src/sim/profiles";
 import { ProfilePanel } from "../../src/ui/ProfilePanel";
 
 // jsdom has no WebGL: force the icon fallback and never touch three.js.
@@ -42,6 +44,122 @@ function setup(goal: Parameters<typeof profileFromPersona>[0] = "general_wellnes
   );
   return { onChange, onSeedChange };
 }
+
+/** A ProfilePanel that owns its state, so the slider and the field can be checked together. */
+function Stateful({ onChange }: { onChange: (p: UserProfile) => void }) {
+  const [profile, setProfile] = useState(() => profileFromPersona("general_wellness"));
+  return (
+    <Theme theme={themes[defaultThemeSlug]}>
+      <ThreeStage>
+        <ProfilePanel
+          profile={profile}
+          seed={7}
+          onChange={(p) => {
+            onChange(p);
+            setProfile(p);
+          }}
+          onSeedChange={() => {}}
+        />
+      </ThreeStage>
+    </Theme>
+  );
+}
+
+describe("number fields next to the sliders", () => {
+  const FIELDS = [
+    ["Age", "Age in years", "years"],
+    ["Height", "Height in cm", "cm"],
+    ["Weight", "Weight in kg", "kg"],
+    ["Daily steps", "Daily steps", "steps"],
+    ["Sleep", "Sleep in hours", "h"],
+  ] as const;
+
+  const field = (card: string, name: string) =>
+    within(screen.getByRole("group", { name: card })).getByRole("spinbutton", { name: new RegExp(`^${name}`) });
+  const slider = (card: string) => within(screen.getByRole("group", { name: card })).getByRole("slider");
+  const type = (input: HTMLElement, text: string) => {
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.blur(input);
+  };
+
+  it.each(FIELDS)("the %s card has a labelled number field with its unit", (card, name, unit) => {
+    render(<Stateful onChange={() => {}} />);
+    const input = field(card, name);
+    expect(input).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: card })).getByText(unit)).toBeInTheDocument();
+  });
+
+  it("a typed value commits on blur and moves the slider", () => {
+    const onChange = vi.fn();
+    render(<Stateful onChange={onChange} />);
+    type(field("Weight", "Weight in kg"), "90");
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ initialWeightKg: 90 }));
+    expect(slider("Weight")).toHaveAttribute("aria-valuenow", "90");
+  });
+
+  it("a typed value commits on Enter", () => {
+    const onChange = vi.fn();
+    render(<Stateful onChange={onChange} />);
+    const input = field("Age", "Age in years");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "50" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ age: 50 }));
+  });
+
+  it("moving the slider updates the field", () => {
+    render(<Stateful onChange={() => {}} />);
+    const before = Number(slider("Daily steps").getAttribute("aria-valuenow"));
+    fireEvent.keyDown(slider("Daily steps"), { key: "ArrowRight" });
+    expect(field("Daily steps", "Daily steps")).toHaveValue(
+      new Intl.NumberFormat("en-US").format(before + 100),
+    );
+  });
+
+  it("the steppers move by the attribute's step", () => {
+    const onChange = vi.fn();
+    render(<Stateful onChange={onChange} />);
+    const sleep = Number(slider("Sleep").getAttribute("aria-valuenow"));
+    fireEvent.click(screen.getByRole("button", { name: "Increment Sleep in hours" }));
+    expect(onChange.mock.lastCall?.[0].sleepBaselineH).toBeCloseTo(sleep + 0.1, 6);
+    const weight = Number(slider("Weight").getAttribute("aria-valuenow"));
+    fireEvent.click(screen.getByRole("button", { name: "Decrement Weight in kg" }));
+    expect(onChange.mock.lastCall?.[0].initialWeightKg).toBe(weight - 0.5);
+  });
+
+  it("an out-of-range value is clamped and an off-step value snaps", () => {
+    const onChange = vi.fn();
+    render(<Stateful onChange={onChange} />);
+    type(field("Weight", "Weight in kg"), "500");
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ initialWeightKg: 130 }));
+    type(field("Daily steps", "Daily steps"), "8040");
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ activityBaselineSteps: 8000 }));
+  });
+
+  it.each(["abc", ""])("an invalid entry (%j) reverts to the last valid value", (text) => {
+    const onChange = vi.fn();
+    render(<Stateful onChange={onChange} />);
+    type(field("Height", "Height in cm"), "170");
+    onChange.mockClear();
+    type(field("Height", "Height in cm"), text);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(field("Height", "Height in cm")).toHaveValue("170");
+    expect(slider("Height")).toHaveAttribute("aria-valuenow", "170");
+  });
+
+  it("an invalid entry reverts on Enter too", () => {
+    const onChange = vi.fn();
+    render(<Stateful onChange={onChange} />);
+    const before = slider("Age").getAttribute("aria-valuenow");
+    const input = field("Age", "Age in years");
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "old" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(field("Age", "Age in years")).toHaveValue(before);
+  });
+});
 
 describe("ProfilePanel", () => {
   it("renders the 8 attribute cards", () => {
