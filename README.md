@@ -93,24 +93,37 @@ DQN and PPO training scripts are fully implemented and tested for correctness vi
 
 > **Simulation only — not medical advice.** The web app runs the same toy simulator as the Python package. Nothing it shows is a recommendation for a real person, and the disclaimer stays pinned at the top of every page.
 
-`web/` is a static, client-side app: pick a simulated profile (goal, age, sex, height, weight, baseline steps and sleep, seed), run a 60-day episode, and compare the PPO agent with the rule-based baseline from `agents/baselines.py` on the same random draws. It shows the daily action each policy chose, every safety-layer intervention, and charts of weight, sleep, steps and adherence.
+`web/` is a static, client-side React app built with Astryx (Meta's design system, neutral theme). Pick a simulated profile (goal, age, sex, height, weight, baseline steps and sleep, seed), run a 60-day episode, and compare the PPO agent with the rule-based baseline from `agents/baselines.py` on the same random draws.
+
+What the page shows:
+
+- **3D attribute objects.** One three.js object per profile input (react-three-fiber), driven by the values you set in the form, not by the simulated state.
+- **60-day replay.** A Remotion Player replays the episode day by day. A switch flips between PPO and Rule-based. The scene shows the daily action, a safety-layer shield that lights up on each intervention, gauges, and a scrubber to jump to any day.
+- **Results.** Charts of weight, sleep, steps and adherence, summary stats for both agents, and a day-by-day table of actions and safety interventions.
 
 ```mermaid
 flowchart LR
     subgraph Python["Python (offline, this repo)"]
         T["scripts/train_ppo.py<br/>configs/ppo.yaml"] --> Z["ppo_model.zip"]
-        Z --> X["scripts/export_onnx.py<br/>actor net → logits"]
+        Z --> X["scripts/export_onnx.py<br/>actor net to logits"]
         E["envs / simulation / safety / rewards"] --> F["scripts/export_parity_fixtures.py"]
+        E --> V["scripts/export_video_episode.py"]
     end
     subgraph Browser["Browser (web/, static files)"]
-        UI["Profile form"] --> ENV["TypeScript env port<br/>+ NumPy PCG64 RNG port"]
+        UI["React + Astryx UI<br/>profile form, charts, table"] --> ENV["Shared TypeScript env and sim<br/>NumPy PCG64 RNG port"]
         ENV -- "18-dim obs" --> ORT["onnxruntime-web<br/>policy.onnx"]
         ORT -- "argmax action" --> SAFE["Safety layer"]
         SAFE -- "clipped deltas" --> ENV
-        ENV --> RB["Rule-based baseline<br/>(same seed)"]
-        ENV --> CH["Charts, timeline,<br/>day-by-day table"]
+        ENV --> RB["Rule-based baseline<br/>same seed"]
+        ENV --> RS["ReplayScene<br/>Remotion Player on the page"]
+        UI --> OBJ["three.js attribute objects<br/>react-three-fiber"]
+    end
+    subgraph Video["Video (Remotion)"]
+        EP["web/src/video/episode.json"] --> RS2["Same ReplayScene<br/>in the walkthrough video"]
+        RS2 --> MP4["walkthrough.mp4"]
     end
     X -- "policy.onnx" --> ORT
+    V -- "episode.json" --> EP
     F -- "parity.json" --> PT["vitest parity test"]
     PT -. "checks" .-> ENV
 ```
@@ -133,10 +146,24 @@ python scripts/export_parity_fixtures.py
 # 3. Test, develop, build
 cd web
 npm ci
-npm test          # JS vs Python parity test
+npm test          # JS vs Python parity test and the UI tests (jsdom)
 npm run dev       # http://localhost:5173
 npm run build     # static site in web/dist
 ```
+
+### Walkthrough video
+
+The same `ReplayScene` that runs in the page is rendered by Remotion into a walkthrough video. `scripts/export_video_episode.py` regenerates `web/src/video/episode.json`, the recorded episode the video plays.
+
+```bash
+cd web
+npm run video          # renders web/video-out/walkthrough.mp4
+npm run video:studio   # opens Remotion Studio to preview and tweak
+```
+
+The first `npm run video` downloads Remotion's headless browser, so expect a one-time wait.
+
+**Remotion licence:** Remotion is free for individuals; companies may need a paid licence (see https://www.remotion.dev/license). The page's Remotion Player prints a licence notice in the browser console; whether to silence it with the Player's `acknowledgeRemotionLicense` prop is the repository owner's call, so this repo leaves it unset.
 
 ### Deploy (free static hosting)
 
@@ -145,9 +172,9 @@ npm run build     # static site in web/dist
 
 The page is fully static: no server, no tracking, and no data leaves the browser. The ONNX Runtime WebAssembly file is about 12 MB (about 3 MB compressed) and is fetched once on load.
 
-**Embedding:** the app accepts `?goal=<persona>&seed=<n>&autorun=1&embed=1`. `embed=1` hides the header and the "How it works" block but keeps the disclaimer, which suits an `<iframe>` on a portfolio page.
+**Embedding:** the app accepts `?goal=<persona>&seed=<n>&autorun=1&embed=1`. `embed=1` hides the header and the "How it works" block but keeps the disclaimer and the full experience (3D objects, replay and charts), which suits an `<iframe>` on a portfolio page.
 
-![Web demo: gradual-management persona, PPO vs rule-based](docs/web/desktop-gradual-management.png)
+![Web demo: 3D attribute objects, 60-day replay and charts](docs/web/redesign-desktop.png)
 
 ## Documentation
 
