@@ -1,0 +1,165 @@
+<h2>Does this feel on-topic now?</h2>
+<p class="subtitle">Each profile attribute gets its own object that moves in 3D as you change it. Drag the sliders and click the buttons. In the real build these become three.js models inside Astryx cards, and the theme switch shows the two colour options.</p>
+
+<style>
+  .ax-switch { display: flex; gap: 8px; margin: 6px 0 14px; }
+  .ax-switch button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+  .ax-switch button.on { background: #111; color: #fff; border-color: #111; }
+  .ax { --bg: #f6f6f4; --card: #ffffff; --ink: #151515; --ink2: #5d5c58; --line: #e3e3df; --a: #2a78d6; --b: #eb6834; --c: #1baf7a; --d: #f2b705;
+        background: var(--bg); color: var(--ink); border-radius: 12px; padding: 14px; font-family: system-ui, sans-serif; transition: background .3s; }
+  .ax.navy { --bg: #16263d; --card: #213a5c; --ink: #f2f4f3; --ink2: #c9c4b8; --line: #34507a; --a: #8fb8ff; --b: #e0412b; --c: #7fd6a8; --d: #f2b705; }
+  .ax-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 900px) { .ax-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .ax-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; transition: background .3s, border .3s; }
+  .ax-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ink2); }
+  .ax-head svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ax-val { margin-left: auto; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ax-scene { height: 120px; perspective: 520px; display: grid; place-items: center; position: relative; overflow: hidden; }
+  .ax input[type=range] { width: 100%; accent-color: var(--a); }
+  .ax-seg { display: flex; gap: 4px; } .ax-seg button { flex: 1; font: inherit; font-size: 12px; padding: 5px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  .ax-seg button.on { background: var(--a); color: #fff; border-color: var(--a); }
+
+  /* Age: flip calendar */
+  .cal { width: 74px; height: 80px; transform-style: preserve-3d; transform: rotateX(14deg) rotateY(-18deg); }
+  .cal-top { height: 18px; background: var(--b); border-radius: 8px 8px 0 0; }
+  .cal-page { height: 62px; background: #fff; color: #151515; border-radius: 0 0 8px 8px; display: grid; place-items: center; font-size: 30px; font-weight: 800; box-shadow: 0 10px 18px rgb(0 0 0 / .18); transform-origin: top; }
+  .cal-page.flip { animation: flip .45s ease-in-out; }
+  @keyframes flip { 0% { transform: rotateX(0) } 50% { transform: rotateX(-90deg) } 100% { transform: rotateX(0) } }
+
+  /* Sex: two figures turn */
+  .figs { display: flex; gap: 18px; transform-style: preserve-3d; }
+  .fig { width: 34px; height: 84px; transition: transform .5s cubic-bezier(.3,1.4,.5,1), opacity .3s; opacity: .35; transform: rotateY(60deg) scale(.9); }
+  .fig.on { opacity: 1; transform: rotateY(0) scale(1.08); }
+  .fig svg { width: 100%; height: 100%; fill: var(--a); }
+
+  /* Height: person beside ruler */
+  .hroom { display: flex; align-items: flex-end; gap: 10px; height: 110px; transform: rotateX(8deg) rotateY(-14deg); transform-style: preserve-3d; }
+  .ruler { width: 16px; height: 108px; border-radius: 3px; background: repeating-linear-gradient(to top, var(--d) 0 9px, #000 9px 10px); box-shadow: 4px 6px 0 rgb(0 0 0 / .15); }
+  .person { width: 30px; transition: height .4s cubic-bezier(.3,1.4,.5,1); transform-origin: bottom; }
+  .person svg { width: 100%; height: 100%; fill: var(--c); }
+
+  /* Weight: bathroom scale with dial */
+  .scale { width: 110px; height: 110px; transform: rotateX(52deg); transform-style: preserve-3d; position: relative; }
+  .scale-plate { position: absolute; inset: 0; border-radius: 18px; background: linear-gradient(145deg, #fff, #dcdcd8); box-shadow: 0 14px 0 #b9b9b4, 0 22px 26px rgb(0 0 0 / .25); }
+  .dial { position: absolute; left: 50%; top: 16px; width: 56px; height: 56px; margin-left: -28px; border-radius: 50%; background: #1b1b1b; transform: translateZ(2px); }
+  .needle { position: absolute; left: 50%; top: 50%; width: 2px; height: 22px; margin-left: -1px; margin-top: -22px; background: var(--b); transform-origin: bottom; transition: transform .5s cubic-bezier(.3,1.6,.5,1); }
+
+  /* Goal: layered target */
+  .target { width: 96px; height: 96px; transform: rotateX(24deg) rotateY(-28deg); transform-style: preserve-3d; position: relative; }
+  .ring { position: absolute; border-radius: 50%; inset: 0; transition: transform .5s cubic-bezier(.3,1.4,.5,1); }
+  .ring:nth-child(1) { background: var(--b); } .ring:nth-child(2) { inset: 14px; background: #fff; transform: translateZ(8px); } .ring:nth-child(3) { inset: 28px; background: var(--b); transform: translateZ(16px); }
+  .arrow { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #111; transform: translateZ(40px); transition: transform .5s cubic-bezier(.3,1.4,.5,1); }
+
+  /* Steps: footprints on a floor */
+  .floor { width: 150px; height: 110px; transform: rotateX(62deg); background: repeating-linear-gradient(90deg, transparent 0 18px, rgb(127 127 127 / .12) 18px 19px), repeating-linear-gradient(0deg, transparent 0 18px, rgb(127 127 127 / .12) 18px 19px); position: relative; border-radius: 10px; }
+  .foot { position: absolute; width: 14px; height: 24px; border-radius: 50% 50% 45% 45%; background: var(--a); opacity: 0; animation: walk var(--dur, 2s) linear infinite; }
+  .foot:nth-child(odd) { left: 58px } .foot:nth-child(even) { left: 78px }
+  .foot:nth-child(1) { animation-delay: 0s } .foot:nth-child(2) { animation-delay: calc(var(--dur, 2s) * .25) } .foot:nth-child(3) { animation-delay: calc(var(--dur, 2s) * .5) } .foot:nth-child(4) { animation-delay: calc(var(--dur, 2s) * .75) }
+  @keyframes walk { 0% { bottom: -10px; opacity: 0 } 15% { opacity: 1 } 85% { opacity: 1 } 100% { bottom: 100px; opacity: 0 } }
+
+  /* Sleep: moon rises over horizon */
+  .sky { width: 150px; height: 110px; border-radius: 10px; background: linear-gradient(#0f1a2e, #24406a); position: relative; overflow: hidden; transform: rotateY(-12deg); }
+  .moon { position: absolute; left: 56px; width: 36px; height: 36px; border-radius: 50%; background: #f6e7a8; box-shadow: 0 0 22px #f6e7a8aa; transition: bottom .6s cubic-bezier(.3,1.4,.5,1); }
+  .moon::after { content: ""; position: absolute; width: 30px; height: 30px; border-radius: 50%; left: 12px; top: -4px; background: #1a2d4c; }
+  .hill { position: absolute; bottom: -30px; left: -20px; right: -20px; height: 60px; border-radius: 50%; background: #0b1424; }
+  .star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 2s ease-in-out infinite; }
+  @keyframes twinkle { 50% { opacity: .2 } }
+
+  /* Seed: real 3D die */
+  .die { width: 56px; height: 56px; position: relative; transform-style: preserve-3d; transition: transform .8s cubic-bezier(.3,1.3,.5,1); transform: rotateX(-25deg) rotateY(35deg); }
+  .face { position: absolute; inset: 0; background: #fff; border: 2px solid #ddd; border-radius: 10px; display: grid; place-items: center; font-weight: 800; color: #151515; font-size: 22px; }
+  .f1 { transform: translateZ(28px) } .f2 { transform: rotateY(90deg) translateZ(28px) } .f3 { transform: rotateY(180deg) translateZ(28px) }
+  .f4 { transform: rotateY(-90deg) translateZ(28px) } .f5 { transform: rotateX(90deg) translateZ(28px) } .f6 { transform: rotateX(-90deg) translateZ(28px) }
+  .roll { font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; width: 100%; }
+
+  .ax-note { font-size: 12px; color: var(--ink2); margin-top: 10px; }
+</style>
+
+<div class="ax-switch" id="themeSwitch">
+  <button class="on" data-t="light">Astryx neutral (light)</button>
+  <button data-t="navy">Portfolio navy (matches your hero)</button>
+</div>
+
+<div class="ax" id="ax">
+  <div class="ax-grid">
+    <div class="ax-card">
+      <div class="ax-head"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Age<span class="ax-val" id="ageV">29</span></div>
+      <div class="ax-scene"><div class="cal"><div class="cal-top"></div><div class="cal-page" id="calPage">29</div></div></div>
+      <input type="range" min="18" max="70" value="29" id="age">
+    </div>
+
+    <div class="ax-card">
+      <div class="ax-head"><svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="3"/><path d="M6 21v-5a6 6 0 0 1 12 0v5"/></svg>Sex (BMR)<span class="ax-val" id="sexV">Female</span></div>
+      <div class="ax-scene"><div class="figs">
+        <div class="fig on" id="figF"><svg viewBox="0 0 40 100"><circle cx="20" cy="12" r="9"/><path d="M8 26h24l6 34H2z"/><rect x="11" y="60" width="7" height="36" rx="3"/><rect x="22" y="60" width="7" height="36" rx="3"/></svg></div>
+        <div class="fig" id="figM"><svg viewBox="0 0 40 100"><circle cx="20" cy="12" r="9"/><rect x="6" y="25" width="28" height="36" rx="6"/><rect x="9" y="58" width="9" height="38" rx="3"/><rect x="22" y="58" width="9" height="38" rx="3"/></svg></div>
+      </div></div>
+      <div class="ax-seg" id="sexSeg"><button class="on" data-v="F">Female</button><button data-v="M">Male</button></div>
+    </div>
+
+    <div class="ax-card">
+      <div class="ax-head"><svg viewBox="0 0 24 24"><path d="M7 2v20M7 6h4M7 10h3M7 14h4M7 18h3"/><path d="M17 4v16M14 7l3-3 3 3M14 17l3 3 3-3"/></svg>Height<span class="ax-val" id="hV">165 cm</span></div>
+      <div class="ax-scene"><div class="hroom"><div class="ruler"></div><div class="person" id="person" style="height:90px"><svg viewBox="0 0 40 100" preserveAspectRatio="none"><circle cx="20" cy="10" r="9"/><rect x="8" y="22" width="24" height="38" rx="6"/><rect x="10" y="58" width="8" height="42" rx="3"/><rect x="22" y="58" width="8" height="42" rx="3"/></svg></div></div></div>
+      <input type="range" min="150" max="200" value="165" id="height">
+    </div>
+
+    <div class="ax-card">
+      <div class="ax-head"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 9a4 4 0 0 1 8 0M12 9l1.5-2"/></svg>Weight<span class="ax-val" id="wV">64 kg</span></div>
+      <div class="ax-scene"><div class="scale"><div class="scale-plate"></div><div class="dial"><div class="needle" id="needle"></div></div></div></div>
+      <input type="range" min="45" max="130" value="64" id="weight">
+    </div>
+
+    <div class="ax-card">
+      <div class="ax-head"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Goal<span class="ax-val" id="gV">Wellness</span></div>
+      <div class="ax-scene"><div class="target"><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="arrow" id="arrow"></div></div></div>
+      <div class="ax-seg" id="goalSeg"><button data-v="Maintain">Maintain</button><button class="on" data-v="Wellness">Wellness</button><button data-v="Lose">Lose</button></div>
+    </div>
+
+    <div class="ax-card">
+      <div class="ax-head"><svg viewBox="0 0 24 24"><path d="M4 16c0-4 1-9 4-9s3 5 2 9-6 3-6 0zM14 20c0-3 1-7 3.5-7S20 17 19 20s-5 2.5-5 0z"/></svg>Daily steps<span class="ax-val" id="sV">5,500</span></div>
+      <div class="ax-scene"><div class="floor" id="floor"><span class="foot"></span><span class="foot"></span><span class="foot"></span><span class="foot"></span></div></div>
+      <input type="range" min="2000" max="14000" step="100" value="5500" id="steps">
+    </div>
+
+    <div class="ax-card">
+      <div class="ax-head"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg>Sleep<span class="ax-val" id="slV">7.0 h</span></div>
+      <div class="ax-scene"><div class="sky"><span class="star" style="left:16px;top:14px"></span><span class="star" style="left:120px;top:24px;animation-delay:.6s"></span><span class="star" style="left:96px;top:10px;animation-delay:1.2s"></span><div class="moon" id="moon"></div><div class="hill"></div></div></div>
+      <input type="range" min="5.5" max="9" step="0.1" value="7" id="sleep">
+    </div>
+
+    <div class="ax-card">
+      <div class="ax-head"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/><circle cx="12" cy="12" r="1"/></svg>Random seed<span class="ax-val" id="seedV">0</span></div>
+      <div class="ax-scene"><div class="die" id="die"><div class="face f1">1</div><div class="face f2">2</div><div class="face f3">3</div><div class="face f4">4</div><div class="face f5">5</div><div class="face f6">6</div></div></div>
+      <button class="roll" id="roll">Roll a new seed</button>
+    </div>
+  </div>
+  <p class="ax-note">The results area would reuse the same objects: the agent as a chip, the safety layer as a shield that blocks an unsafe action, adherence as a filling ring, recovery as a heart. These are shown in the next mockup.</p>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  document.querySelectorAll('#themeSwitch button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#themeSwitch button').forEach(x => x.classList.toggle('on', x === b));
+    $('ax').classList.toggle('navy', b.dataset.t === 'navy');
+  });
+  $('age').oninput = (e) => { const p = $('calPage'); p.classList.remove('flip'); void p.offsetWidth; p.classList.add('flip'); setTimeout(() => p.textContent = e.target.value, 200); $('ageV').textContent = e.target.value; };
+  document.querySelectorAll('#sexSeg button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#sexSeg button').forEach(x => x.classList.toggle('on', x === b));
+    $('figF').classList.toggle('on', b.dataset.v === 'F'); $('figM').classList.toggle('on', b.dataset.v === 'M');
+    $('sexV').textContent = b.dataset.v === 'F' ? 'Female' : 'Male';
+  });
+  $('height').oninput = (e) => { const v = +e.target.value; $('person').style.height = (60 + (v - 150) * 0.95) + 'px'; $('hV').textContent = v + ' cm'; };
+  const setW = (v) => { $('needle').style.transform = `rotate(${-110 + (v - 45) / 85 * 220}deg)`; $('wV').textContent = v + ' kg'; };
+  $('weight').oninput = (e) => setW(+e.target.value); setW(64);
+  document.querySelectorAll('#goalSeg button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#goalSeg button').forEach(x => x.classList.toggle('on', x === b));
+    const off = { Maintain: '0px,0px', Wellness: '-10px,8px', Lose: '12px,-6px' }[b.dataset.v];
+    $('arrow').style.transform = 'translateZ(60px)'; setTimeout(() => $('arrow').style.transform = `translate(${off}) translateZ(18px)`, 120);
+    $('gV').textContent = b.dataset.v;
+  });
+  $('steps').oninput = (e) => { const v = +e.target.value; $('floor').style.setProperty('--dur', (3.6 - (v - 2000) / 12000 * 2.8).toFixed(2) + 's'); $('sV').textContent = v.toLocaleString('en-US'); };
+  const setSleep = (v) => { $('moon').style.bottom = (8 + (v - 5.5) / 3.5 * 56) + 'px'; $('slV').textContent = v.toFixed(1) + ' h'; };
+  $('sleep').oninput = (e) => setSleep(+e.target.value); setSleep(7);
+  let spins = 0;
+  $('roll').onclick = () => { spins++; const seed = Math.floor(Math.random() * 1000); $('die').style.transform = `rotateX(${-25 + spins * 360 + (seed % 4) * 90}deg) rotateY(${35 + spins * 540 + (seed % 3) * 90}deg)`; $('seedV').textContent = seed; };
+</script>
