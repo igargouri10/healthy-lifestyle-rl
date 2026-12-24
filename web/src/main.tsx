@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { parseParams } from "./state/profile";
 import "./globals.css";
+import "./motion/motion.css";
 
 const params = parseParams(window.location.search);
 

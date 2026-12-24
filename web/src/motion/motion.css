@@ -1,0 +1,97 @@
+/* Page-only interface motion (the video does not load this file). These rules need pointer states, pseudo-elements
+   or a media query, which component props cannot express. Transitions turn round by themselves when reversed. */
+:root {
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Play triangle and pause bars are the same twelve points. */
+[data-play-pause] {
+  clip-path: polygon(30% 17%, 55% 33.5%, 55% 50%, 55% 50%, 55% 33.5%, 80% 50%, 80% 50%, 55% 66.5%, 55% 50%, 55% 50%, 55% 66.5%, 30% 83%);
+}
+[data-play-pause="pause"] {
+  clip-path: polygon(25% 20%, 42% 20%, 42% 50%, 58% 50%, 58% 20%, 75% 20%, 75% 80%, 58% 80%, 58% 50%, 42% 50%, 42% 80%, 25% 80%);
+}
+
+/* The chart handle is a bare grip that widens to say what it does. */
+[data-grip] {
+  touch-action: none;
+  cursor: grab;
+}
+[data-dragging] [data-grip] {
+  cursor: grabbing;
+}
+[data-grip-label] {
+  display: inline-block;
+  max-width: 0;
+  /* Takes back the button's icon gap while the label is closed. */
+  margin-inline-start: calc(-1 * var(--spacing-2));
+  vertical-align: middle;
+  line-height: 1;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+}
+:is([data-grip]:hover, [data-grip]:focus-visible, [data-dragging] [data-grip]) [data-grip-label] {
+  max-width: 7em;
+  margin-inline-start: 0;
+  opacity: 1;
+}
+[data-dragging] {
+  position: relative;
+  z-index: 2;
+  box-shadow: var(--shadow-high);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Segmented controls (role="radio") already have their own motion. */
+  button:not([role="radio"]) {
+    transition:
+      scale 0.28s var(--spring),
+      translate 0.2s ease-out,
+      background-color 0.18s,
+      color 0.18s;
+  }
+  button:not([role="radio"]):is(:active, [data-key-pressed]):not(:disabled, [aria-disabled="true"], [aria-expanded]) {
+    scale: 0.96;
+    transition-duration: 0.12s, 0.2s, 0.18s, 0.18s;
+  }
+  [data-play-pause] {
+    transition: clip-path 0.26s var(--glide);
+  }
+  [data-grip-label] {
+    transition:
+      max-width 0.26s var(--glide),
+      margin 0.26s var(--glide),
+      opacity 0.2s;
+  }
+  [data-sorting] > :not([data-dragging]) {
+    transition: translate 0.22s var(--glide);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  [data-magnetic] > button {
+    translate: var(--lean-x, 0) var(--lean-y, 0);
+  }
+  [data-spotlight] > * {
+    position: relative;
+  }
+  [data-spotlight] > *::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    background: radial-gradient(
+      circle 14em at var(--light-x, 50%) var(--light-y, 50%),
+      color-mix(in srgb, var(--color-data-categorical-blue) 14%, transparent),
+      transparent 70%
+    );
+  }
+  [data-spotlight][data-lit] > *::after {
+    opacity: 1;
+  }
+}
