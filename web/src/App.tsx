@@ -1,7 +1,9 @@
+import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Layout } from "@astryxdesign/core/Layout";
 import { Theme } from "@astryxdesign/core/theme";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defaultThemeSlug, themes } from "./astryx-themes";
+import { usePressedKeys } from "./motion/pointer";
 import Dashboard from "./pages/Dashboard";
 import type { UserProfile } from "./sim/profiles";
 import { profileFromPersona, type AppParams } from "./state/profile";
@@ -16,6 +18,7 @@ export function App({ params }: { params: AppParams }) {
   const [seed, setSeed] = useState(params.seed);
   const { run: runNow, ...runState } = useRun();
   const { status, result } = runState;
+  usePressedKeys();
 
   // Set by the first run (a click or ?autorun=1). From then on an input change
   // reruns, even while that first run is still in flight.
@@ -54,24 +57,26 @@ export function App({ params }: { params: AppParams }) {
   }, [profile, seed, run]);
   return (
     <Theme theme={themes[defaultThemeSlug]}>
-      <ThreeStage>
-        <Layout
-          height="fill"
-          header={<Disclaimer />}
-          content={
-            <Dashboard
-              embed={params.embed}
-              profile={profile}
-              seed={seed}
-              onProfileChange={setProfile}
-              onSeedChange={setSeed}
-              run={runState}
-              onRun={() => run(profile, seed)}
-              profileResult={profileResult}
-            />
-          }
-        />
-      </ThreeStage>
+      <LayerProvider>
+        <ThreeStage>
+          <Layout
+            height="fill"
+            header={<Disclaimer />}
+            content={
+              <Dashboard
+                embed={params.embed}
+                profile={profile}
+                seed={seed}
+                onProfileChange={setProfile}
+                onSeedChange={setSeed}
+                run={runState}
+                onRun={() => run(profile, seed)}
+                profileResult={profileResult}
+              />
+            }
+          />
+        </ThreeStage>
+      </LayerProvider>
     </Theme>
   );
 }
