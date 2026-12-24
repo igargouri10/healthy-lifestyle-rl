@@ -6,6 +6,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Play } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
+import { Magnetic } from "../motion/pointer";
 import type { RunState } from "../state/useRun";
 
 // Remotion, three.js and the scene load in their own chunk.
@@ -42,14 +43,16 @@ export function RunPanel({ run, onRun }: RunPanelProps) {
           <Heading level={2}>60-day replay</Heading>
           <Text color="secondary">Both policies plan 60 days for this profile from the same seed.</Text>
         </VStack>
-        <Button
-          label={status === "loading-model" ? "Loading the model…" : "Run 60-day simulation"}
-          variant="primary"
-          icon={<Icon icon={Play} />}
-          isLoading={status === "loading-model" || status === "running"}
-          isDisabled={status === "error"}
-          onClick={onRun}
-        />
+        <Magnetic>
+          <Button
+            label={status === "loading-model" ? "Loading the model…" : "Run 60-day simulation"}
+            variant="primary"
+            icon={<Icon icon={Play} />}
+            isLoading={status === "loading-model" || status === "running"}
+            isDisabled={status === "error"}
+            onClick={onRun}
+          />
+        </Magnetic>
       </HStack>
       {status === "error" ? (
         <Banner

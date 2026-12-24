@@ -22,13 +22,13 @@
  */
 import { Button } from "@astryxdesign/core/Button";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { Player, type CallbackListener, type PlayerRef } from "@remotion/player";
-import { Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { PlayPauseIcon } from "../motion/PlayPauseIcon";
+import { SlidePanel } from "../motion/SlidePanel";
 import type { RunResult } from "../state/useRun";
 import { useReducedMotion } from "../three/useSmoothed";
 import { COMPOSITION_HEIGHT, COMPOSITION_WIDTH, POLICY_LABEL, ReplayScene, type ReplaySceneProps } from "./ReplayScene";
@@ -172,6 +172,8 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
     player.play();
   };
 
+  const policyIndex = state.policy === "ppo" ? 0 : 1;
+
   return (
     <VStack gap={3}>
       <HStack gap={2} align="center" justify="between" wrap="wrap">
@@ -181,22 +183,24 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
         </SegmentedControl>
         <ScrubberLegend />
       </HStack>
-      <Player
-        ref={playerRef}
-        component={ReplayScene}
-        inputProps={inputProps}
-        durationInFrames={timeline.durationInFrames}
-        fps={FPS}
-        compositionWidth={COMPOSITION_WIDTH}
-        compositionHeight={COMPOSITION_HEIGHT}
-        clickToPlay={false}
-        moveToBeginningWhenEnded={false}
-        style={{ width: "100%", borderRadius: "var(--radius-container)", overflow: "hidden" }}
-      />
+      <SlidePanel index={policyIndex}>
+        <Player
+          ref={playerRef}
+          component={ReplayScene}
+          inputProps={inputProps}
+          durationInFrames={timeline.durationInFrames}
+          fps={FPS}
+          compositionWidth={COMPOSITION_WIDTH}
+          compositionHeight={COMPOSITION_HEIGHT}
+          clickToPlay={false}
+          moveToBeginningWhenEnded={false}
+          style={{ width: "100%", borderRadius: "var(--radius-container)", overflow: "hidden" }}
+        />
+      </SlidePanel>
       <HStack gap={2} align="center">
         <Button
           label={isPlaying ? "Pause replay" : "Play replay"}
-          icon={isPlaying ? <Icon icon={Pause} /> : <Icon icon={Play} />}
+          icon={<PlayPauseIcon isPlaying={isPlaying} />}
           isIconOnly
           variant="primary"
           onClick={togglePlay}
@@ -204,17 +208,19 @@ export default function ReplayPlayer({ result }: ReplayPlayerProps) {
         <Scrubber days={days} current={state.day} onSeek={seekDay} />
       </HStack>
       {layout === "stage" ? (
-        <VStack gap={3}>
-          <Text as="p" display="block">
-            <CaptionText day={today} />
-          </Text>
-          <VStack gap={2} role="group" aria-label="Today's state">
-            <Text type="label" weight="bold" color="secondary">
-              Today's state
+        <SlidePanel index={policyIndex}>
+          <VStack gap={3}>
+            <Text as="p" display="block">
+              <CaptionText day={today} />
             </Text>
-            <GaugeGrid values={gaugeValuesOf(today)} sizing={PAGE_GAUGES} />
+            <VStack gap={2} role="group" aria-label="Today's state">
+              <Text type="label" weight="bold" color="secondary">
+                Today's state
+              </Text>
+              <GaugeGrid values={gaugeValuesOf(today)} sizing={PAGE_GAUGES} />
+            </VStack>
           </VStack>
-        </VStack>
+        </SlidePanel>
       ) : null}
     </VStack>
   );

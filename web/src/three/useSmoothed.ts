@@ -15,7 +15,7 @@ function subscribeReduced(onChange: () => void): () => void {
   return () => mq.removeEventListener("change", onChange);
 }
 
-function readReduced(): boolean {
+export function readReduced(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(REDUCED_QUERY).matches;
 }
 
