@@ -1,10 +1,11 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Grid } from "@astryxdesign/core/Grid";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
+import { ExpandingCollapsible } from "../motion/ExpandingCollapsible";
+import { spotlight } from "../motion/pointer";
 import { ChartLine, Play, UserPen, type LucideIcon } from "lucide-react";
 
 export const INTRO_LEAD =
@@ -38,7 +39,7 @@ export function Intro() {
     <VStack gap={3} as="section" aria-label="Introduction">
       <Text type="large">{INTRO_LEAD}</Text>
       {/* minWidth 220: one column at 375 px, three in a row on desktop. */}
-      <Grid columns={{ minWidth: 220, max: 3 }} gap={3} role="list" aria-label="How to use this demo">
+      <Grid columns={{ minWidth: 220, max: 3 }} gap={3} role="list" aria-label="How to use this demo" {...spotlight}>
         {STEPS.map((step, i) => (
           <Card key={step.title} padding={3} role="listitem">
             <VStack gap={1}>
@@ -52,7 +53,7 @@ export function Intro() {
           </Card>
         ))}
       </Grid>
-      <Collapsible defaultIsOpen={false} trigger={<Text weight="semibold">What am I looking at?</Text>}>
+      <ExpandingCollapsible trigger={<Text weight="semibold">What am I looking at?</Text>}>
         <VStack gap={1} as="ul">
           {TERMS.map(([term, text]) => (
             <VStack key={term} as="li">
@@ -62,7 +63,7 @@ export function Intro() {
             </VStack>
           ))}
         </VStack>
-      </Collapsible>
+      </ExpandingCollapsible>
     </VStack>
   );
 }

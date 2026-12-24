@@ -11,8 +11,8 @@ import { StatsRow } from "./StatsRow";
 export default function Results({ ppo, rule }: { ppo: EpisodeResult; rule: EpisodeResult }) {
   return (
     <>
-      <StatsRow ppo={ppo} rule={rule} />
-      <ChartGrid ppo={ppo} rule={rule} />
+      <StatsRow ppo={ppo} rule={rule} isCounting />
+      <ChartGrid ppo={ppo} rule={rule} isReorderable />
       <DayTable ppo={ppo} rule={rule} />
     </>
   );
